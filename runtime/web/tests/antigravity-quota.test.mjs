@@ -230,7 +230,7 @@ test('Antigravity quota section collapses, expands, follows selected model pool,
       await expect(menu.locator('[data-quota-pool="gemini"]')).toHaveAttribute('data-active', 'false');
       await expect(menu.locator('[data-quota-pool="claude_gpt"]')).toContainText('1h后重置');
 
-      await quotaHeader.click();
+      await quotaHeader.locator('.agy-quota-title').click();
       await expect(quotaHeader).toHaveAttribute('aria-expanded', 'false');
       await expect(quotaHeader).toContainText('5h 12%');
       await expect(quotaHeader).toContainText('周 0%');
