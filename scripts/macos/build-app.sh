@@ -53,6 +53,24 @@ trap '[[ ! -f "$ARCHIVE_DIR/app.zip" ]] || unlink "$ARCHIVE_DIR/app.zip"; rmdir 
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ARCHIVE_DIR/app.zip"
 unzip -tq "$ARCHIVE_DIR/app.zip"
 mv -f "$ARCHIVE_DIR/app.zip" "$ZIP"
+
+# The icon was lost more than once. Check the shipped ZIP itself, not the source tree or the build directory:
+# unpack it and make sure the icon is really inside and decodes. actool puts only a few sizes in the .icns
+# (16, 32, 128, 256) and keeps every size in Assets.car, which is what current macOS reads through CFBundleIconName.
+ICON_CHECK="$(mktemp -d "$BUILD/icon-check.XXXXXX")"
+trap 'rm -rf "$ICON_CHECK"; [[ ! -f "$ARCHIVE_DIR/app.zip" ]] || unlink "$ARCHIVE_DIR/app.zip"; rmdir "$ARCHIVE_DIR" 2>/dev/null || true' EXIT
+ditto -x -k "$ZIP" "$ICON_CHECK"
+PACKED_APP="$ICON_CHECK/LocalAIAgentMac.app"
+iconutil -c iconset -o "$ICON_CHECK/AppIcon.iconset" "$PACKED_APP/Contents/Resources/AppIcon.icns"
+for size in icon_128x128 icon_128x128@2x; do
+  [[ -s "$ICON_CHECK/AppIcon.iconset/$size.png" ]] || { echo "ERROR: packaged AppIcon.icns lacks $size" >&2; exit 1; }
+done
+CATALOG="$(xcrun assetutil --info "$PACKED_APP/Contents/Resources/Assets.car")"
+[[ "$(grep -c '"Name" : "AppIcon"' <<<"$CATALOG")" -ge 10 ]] || { echo "ERROR: packaged Assets.car has no AppIcon renditions" >&2; exit 1; }
+for width in 16 32 64 128 256 512 1024; do
+  grep -q "\"PixelWidth\" : $width," <<<"$CATALOG" || { echo "ERROR: packaged Assets.car has no ${width}px AppIcon" >&2; exit 1; }
+done
+echo "Verified packaged app icon: icns decodes, Assets.car holds AppIcon at 16 to 1024 px"
 (cd "$BUILD" && shasum -a 256 "$(basename "$ZIP")" > "$(basename "$ZIP").sha256")
 echo "Verified arm64 app: $APP"
 cat "$ZIP.sha256"

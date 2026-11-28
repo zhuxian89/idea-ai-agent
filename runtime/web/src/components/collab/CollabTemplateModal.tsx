@@ -32,6 +32,7 @@ type TemplateInput = {
 interface Props {
   /** 打开时先停在哪个标签：当前发起页所在的模式 */
   initialMode: CollabMode;
+  compact: boolean;
   skills: CollabSkillSummary[];
   agents: AgentStatus[];
   /** 读取某个模式的全局模板；两个标签各自读取，不依赖发起页当前加载的那一份 */
@@ -45,7 +46,7 @@ interface Props {
 const TAB_LABELS: Record<CollabMode, string> = { quick: "快速模式", group: "开大会" };
 
 export function CollabTemplateModal({
-  initialMode,
+  initialMode, compact,
   skills,
   agents,
   loadTemplates,
@@ -59,7 +60,6 @@ export function CollabTemplateModal({
   const [isDefault, setIsDefault] = useState(false);
   const [members, setMembers] = useState<CollabMemberSlot[]>([]);
   const [author, setAuthor] = useState("");
-  const [topicMode, setTopicMode] = useState<MeetingTopicMode>("multi");
   const [rounds, setRounds] = useState(3);
   const [tab, setTab] = useState<CollabMode>(initialMode);
   const group = tab === "group";
@@ -99,7 +99,6 @@ export function CollabTemplateModal({
     setIsDefault(templates.length === 0);
     setMembers(defaults);
     setAuthor(defaults[0].slot_id);
-    setTopicMode("multi");
     setRounds(3);
     setSkillPaths([]);
     setError("");
@@ -111,7 +110,6 @@ export function CollabTemplateModal({
     setIsDefault(Boolean(tpl.is_default));
     setMembers(tpl.members.map((m) => ({ ...m })));
     setAuthor(tpl.final_author_slot_id || tpl.members[0]?.slot_id || "");
-    setTopicMode(tpl.topic_mode || "multi");
     setRounds(tpl.max_rounds || 3);
     setSkillPaths([...(tpl.skill_paths || [])]);
     setError("");
@@ -128,7 +126,7 @@ export function CollabTemplateModal({
       await onSave(tab, {
         id: editingId === "__new__" ? undefined : editingId || undefined,
         name: name.trim(),
-        ...(group ? { final_author_slot_id: author, max_rounds: rounds, topic_mode: topicMode } : {}),
+        ...(group ? { final_author_slot_id: author, max_rounds: rounds, topic_mode: "multi" } : {}),
         is_default: isDefault,
         members: members.map((slot) => normalizeSlotForSubmission(slot, agents)),
         skill_paths: skills.length > 0 ? filterVisibleSkillPaths(skillPaths, skills) : skillPaths,
@@ -197,8 +195,8 @@ export function CollabTemplateModal({
                 }}
               />
               {group ? (
-                <MeetingMemberSettings members={members} agents={agents} author={author} rounds={rounds} topicMode={topicMode} onTopicMode={setTopicMode}
-                  onMembers={setMembers} onAuthor={setAuthor} onRounds={setRounds} />
+                <MeetingMemberSettings members={members} agents={agents} author={author} compact={compact}
+                  onMembers={setMembers} onAuthor={setAuthor} />
               ) : <div className="collab-slot-row">
                 {(["primary", "reviewer"] as const).map((role) => {
                   const slot = members.find((m) => m.role === role);
@@ -279,7 +277,7 @@ export function CollabTemplateModal({
                   type="button"
                   className="collab-btn-primary"
                   onClick={() => void handleSave()}
-                  disabled={busy || group && (rounds < 1 || rounds > 5)}
+                  disabled={busy}
                 >
                   保存模板
                 </button>
@@ -351,7 +349,7 @@ export function CollabTemplateModal({
                             skill_paths: tpl.skill_paths,
                             final_author_slot_id: tpl.final_author_slot_id,
                             max_rounds: tpl.max_rounds,
-                            topic_mode: tpl.topic_mode,
+                            topic_mode: group ? "multi" : undefined,
                           }).then(() => reload(tab)).catch((err) => setError(err instanceof Error ? err.message : "设置默认失败"))
                         }
                       >

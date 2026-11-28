@@ -14,10 +14,70 @@
 .idea-workbench input:focus-visible, .idea-workbench textarea:focus-visible {
   outline: 2px solid var(--accent-color) !important; outline-offset: -2px;
 }
-.idea-toolbar { height: 43px; flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--border-color); background: var(--sidebar-bg); }
-.idea-toolbar strong { margin-right: auto; font-size: 13px; font-weight: 600; }
+.idea-toolbar { height: 43px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--border-color); background: var(--sidebar-bg); }
+.idea-toolbar strong { font-size: 13px; font-weight: 600; flex-shrink: 0; }
 .idea-toolbar-spacer { margin-left: auto; }
-.idea-collab-topbar { height: 38px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; padding: 0 10px; border-bottom: 1px solid var(--border-color); background: var(--sidebar-bg); }
+.idea-collab-topbar { height: 38px; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-start; padding: 0 10px; border-bottom: 1px solid var(--border-color); background: var(--sidebar-bg); }
+.idea-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: color-mix(in srgb, var(--content-bg) 45%, var(--sidebar-bg));
+  box-sizing: border-box;
+  flex: none;
+}
+.idea-workbench .idea-mode-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.idea-workbench .idea-mode-switch-btn svg {
+  color: currentColor;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+.idea-workbench .idea-mode-switch-btn:hover {
+  border: 0;
+  background: var(--selection-bg);
+  color: var(--text-primary);
+  box-shadow: none;
+}
+.idea-workbench .idea-mode-switch-btn[aria-pressed="true"] {
+  background: var(--content-bg);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+  cursor: default;
+}
+[data-theme="dark"] .idea-workbench .idea-mode-switch-btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--sidebar-bg) 55%, #454851);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+.idea-workbench .idea-mode-switch-btn .collab-entry-badge {
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 15px;
+}
 .idea-toolbar-action { position: relative; display: inline-flex; flex-shrink: 0; }
 .idea-toolbar-tooltip { position: absolute; top: 100%; right: 0; z-index: 1100; width: max-content; max-width: min(280px, calc(100vw - 32px)); padding: 6px 9px; border: 1px solid var(--menu-border); border-radius: 5px; background: var(--menu-bg); color: var(--text-primary); box-shadow: 0 3px 10px rgba(0,0,0,.16); font-size: 12px; line-height: 1.5; }
 .idea-icon-button { width: 32px; height: 32px; flex-shrink: 0; border: 0; border-radius: 6px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; color: var(--text-secondary); }

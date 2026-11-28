@@ -420,6 +420,7 @@ func (h *HTTPHandler) Routes() http.Handler {
 	r.Post("/api/agents/restart", h.protectedEndpoint(h.handleAgentRestart))
 	r.Get("/api/agents/codex/rate-limits", h.protectedEndpoint(h.handleCodexRateLimitsGet))
 	r.Post("/api/agents/codex/rate-limit-reset", h.protectedEndpoint(h.handleCodexRateLimitReset))
+	r.Get("/api/agents/antigravity/quota", h.protectedEndpoint(h.handleAntigravityQuotaGet))
 	r.Post("/api/config/export", h.protectedEndpoint(h.handleConfigExport))
 	r.Post("/api/config/import", h.protectedEndpoint(h.handleConfigImport))
 	r.Get("/api/agent-config/defaults", h.protectedEndpoint(h.handleAgentConfigDefaults))

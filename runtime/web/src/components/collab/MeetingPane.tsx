@@ -25,6 +25,7 @@ interface Props {
   quickTemplates: CollabTemplateWithAvailability[];
   busy: boolean;
   compact?: boolean;
+  remotePhone?: boolean;
   selectedTurnId?: string;
   actionsHost?: HTMLElement | null;
   onAction: (action: MeetingAction) => Promise<void>;
@@ -47,7 +48,7 @@ function stepIndex(run: CollabRun, compact: boolean) {
 }
 
 export function MeetingPane({
-  run, meeting, docs, agents, quickTemplates, busy, compact = false, selectedTurnId, actionsHost, onAction,
+  run, meeting, docs, agents, quickTemplates, busy, compact = false, remotePhone, selectedTurnId, actionsHost, onAction,
   onPause, onContinue, onEditModels, onDoc, onProcess, choices, onChoice,
 }: Props) {
   const [expandedMeeting, setExpandedMeeting] = useState(false);
@@ -315,7 +316,7 @@ export function MeetingPane({
       {!compact && <div className="meeting-bottom">
         {run.error_message && <p className="meeting-warning" role="status">{run.error_message}</p>}
         {error && <p className="meeting-error" role="alert">{error}</p>}
-        {canCompose && <MeetingComposer rootId={run.root_id} members={run.snapshot.members} agents={agents}
+        {canCompose && <MeetingComposer remotePhone={remotePhone} rootId={run.root_id} members={run.snapshot.members} agents={agents}
           disabled={busy}
           placeholder={run.current_step === "ready" ? "追问正式计划，或输入 @ 点名成员" : "补充议题，或输入 @ 点名成员"}
           onSend={async (text) => { await onAction({ action: "message", round: current.number, text }); following.current = true; }} />}

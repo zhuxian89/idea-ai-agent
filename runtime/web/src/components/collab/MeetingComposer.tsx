@@ -13,11 +13,12 @@ interface Props {
   members: CollabMemberSlot[];
   agents: AgentStatus[];
   disabled: boolean;
+  remotePhone?: boolean;
   placeholder?: string;
   onSend: (text: string) => Promise<void>;
 }
 
-export function MeetingComposer({ rootId, members, agents, disabled, placeholder = "补充议题，或输入 @ 点名成员", onSend }: Props) {
+export function MeetingComposer({ rootId, members, agents, disabled, remotePhone, placeholder = "补充议题，或输入 @ 点名成员", onSend }: Props) {
   const [text, setText] = useState("");
   const [cursor, setCursor] = useState(0);
   const [files, setFiles] = useState<File[]>([]);
@@ -76,7 +77,7 @@ export function MeetingComposer({ rootId, members, agents, disabled, placeholder
 
   return <form className="meeting-composer" onSubmit={(event) => { event.preventDefault(); void send(); }}>
     <textarea
-      ref={editor} aria-label="会议补充" placeholder={placeholder} rows={2}
+      ref={editor} enterKeyHint={remotePhone ? "enter" : undefined} aria-label="会议补充" placeholder={placeholder} rows={2}
       value={text} disabled={busy}
       onChange={(event) => {
         setText(event.currentTarget.value);
@@ -93,7 +94,7 @@ export function MeetingComposer({ rootId, members, agents, disabled, placeholder
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape") setSuggest(false);
-        if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+        if (!remotePhone && (event.metaKey || event.ctrlKey) && event.key === "Enter") {
           event.preventDefault();
           void send();
         }

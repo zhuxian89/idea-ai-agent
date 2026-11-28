@@ -73,6 +73,56 @@ interface Props {
   onRetry: () => void;
 }
 
+function formatCompactRunTime(raw?: string): string {
+  if (!raw) return "";
+  const ts = Date.parse(raw);
+  if (!Number.isFinite(ts)) return "";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return "刚刚";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days}d`;
+  const d = new Date(ts);
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+function RunKindIcon({ kind }: { kind: { key: "quick" | "group" | "both"; label: string } }) {
+  return (
+    <span
+      className="collab-run-kind"
+      data-kind={kind.key}
+      role="img"
+      aria-label={kind.label}
+      title={kind.label}
+    >
+      {kind.key === "quick" ? (
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+        </svg>
+      ) : (
+        <>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="9" cy="8" r="3" />
+            <path d="M3.5 18.5c.8-2.7 2.9-4.2 5.5-4.2s4.7 1.5 5.5 4.2" />
+            <circle cx="17" cy="9" r="2.5" />
+            <path d="M15.5 14.8c2.1.2 3.8 1.4 4.6 3.7" />
+          </svg>
+          {kind.key === "both" ? (
+            <span className="collab-run-kind-sub" aria-hidden="true">
+              <svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+              </svg>
+            </span>
+          ) : null}
+        </>
+      )}
+    </span>
+  );
+}
+
 function RunRow({ run, rootId, active, agents, onOpen, onDelete }: {
   run: CollabRun;
   rootId: string;
@@ -82,13 +132,19 @@ function RunRow({ run, rootId, active, agents, onOpen, onDelete }: {
   onDelete: Props["onDelete"];
 }) {
   const kind = runKind(run);
+  const effectiveStatus = run.quick_run_status || run.status;
+  const showDot = effectiveStatus === "running" || effectiveStatus === "waiting_user" || effectiveStatus === "failed";
+  const statusText = runStatusLabel(run);
   const members = (run.snapshot?.members || [])
     .map((member) => formatCollabMemberBadge(member, agents, { resolveDefaultFromAgent: false }))
     .join(" → ");
+  const timeText = formatCompactRunTime(run.updated_at || run.created_at);
+  const rowTooltip = [run.title, `${kind.label} · ${statusText}`, members].filter(Boolean).join("\n");
   return (
     <div
       className={`collab-run-item ${active ? "active" : ""}`}
       data-kind={kind.key}
+      title={rowTooltip}
       onClick={() => onOpen(rootId, run.id)}
       onKeyDown={(event) => {
         if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
@@ -99,16 +155,13 @@ function RunRow({ run, rootId, active, agents, onOpen, onDelete }: {
       role="button"
       tabIndex={0}
     >
-      <div className="collab-run-body">
-        <div className="collab-run-title" title={run.title}>{run.title}</div>
-        <div className="collab-run-sub">
-          <span className="collab-run-kind" data-kind={kind.key}>{kind.label}</span>
-          <span className={`collab-run-dot ${run.quick_run_status || run.status}`} aria-hidden="true" />
-          <span className="collab-run-status">{runStatusLabel(run)}</span>
-        </div>
-        {members ? <div className="collab-run-sub collab-run-members collab-mono" title={members}>{members}</div> : null}
-      </div>
-      {(run.quick_run_status || run.status) !== "running" ? (
+      <RunKindIcon kind={kind} />
+      <span className="collab-run-title">{run.title}</span>
+      {showDot ? (
+        <span className={`collab-run-dot ${effectiveStatus}`} title={statusText} aria-hidden="true" />
+      ) : null}
+      {timeText ? <span className="collab-run-time">{timeText}</span> : null}
+      {effectiveStatus !== "running" ? (
         <button
           type="button"
           className="collab-icon-btn collab-run-delete"

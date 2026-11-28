@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { buildSessionRows, type SessionRow } from "./sessionHierarchy";
+import { buildSessionRows, isChildSessionsVisible, type SessionRow } from "./sessionHierarchy";
 import { useI18n } from "../i18n";
 import { remoteUiActive } from "../services/remoteUiFlag";
 import { SessionItem, ProjectSessionGroup, ProjectSessionListProps } from "./sessionListTypes";
@@ -176,6 +176,9 @@ export function MultiProjectSessionList({
   };
 
   const topLevelSessionsForGroup = (sessions: SessionItem[]) => {
+    if (!isChildSessionsVisible()) {
+      return sessions.filter(session => !String(session.parent_session_key || "").trim());
+    }
     const keys = new Set(sessions.map(session => session.key));
     return sessions.filter(session => !session.parent_session_key || !keys.has(session.parent_session_key));
   };

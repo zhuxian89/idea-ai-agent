@@ -62,6 +62,38 @@ function ToolbarButton({ label, kind, pressed, onClick }: {
   </span>;
 }
 
+function IdeaModeSwitch({ onOpenCollab, waitingCount = 0 }: {
+  onOpenCollab: () => void;
+  waitingCount?: number;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="idea-mode-switch" role="group" aria-label={t("collab.modeSwitch")}>
+      <button type="button" className="idea-mode-switch-btn" aria-pressed="true">
+        <span>{t("collab.singleChat")}</span>
+      </button>
+      <button
+        type="button"
+        className="idea-mode-switch-btn collab-entry-btn"
+        aria-pressed="false"
+        onClick={onOpenCollab}
+        title={t("collab.entryTitle")}
+      >
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="9" cy="8" r="3" />
+          <path d="M3.5 18.5c.8-2.7 2.9-4.2 5.5-4.2s4.7 1.5 5.5 4.2" />
+          <circle cx="17" cy="9" r="2.5" />
+          <path d="M15.5 14.8c2.1.2 3.8 1.4 4.6 3.7" />
+        </svg>
+        <span>{t("collab.entryShort")}</span>
+        {waitingCount > 0 ? (
+          <span className="collab-entry-badge">{waitingCount}</span>
+        ) : null}
+      </button>
+    </div>
+  );
+}
+
 export function IdeaWorkbench(props: Props) {
   const { t, locale } = useI18n();
   const [remoteOpen, setRemoteOpen] = useState(false);
@@ -121,18 +153,7 @@ export function IdeaWorkbench(props: Props) {
       {!chrome ? <header className="idea-toolbar">
         <strong>AI Agent</strong>
         {props.onOpenCollab ? (
-          <button type="button" className="collab-entry-btn collab-entry-btn--topcenter" onClick={props.onOpenCollab} title={t("collab.entryTitle")}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <circle cx="9" cy="8" r="3" />
-              <path d="M3.5 18.5c.8-2.7 2.9-4.2 5.5-4.2s4.7 1.5 5.5 4.2" />
-              <circle cx="17" cy="9" r="2.5" />
-              <path d="M15.5 14.8c2.1.2 3.8 1.4 4.6 3.7" />
-            </svg>
-            <span>{t("collab.entryMode")}</span>
-            {(props.collabWaitingCount || 0) > 0 ? (
-              <span className="collab-entry-badge">{props.collabWaitingCount}</span>
-            ) : null}
-          </button>
+          <IdeaModeSwitch onOpenCollab={props.onOpenCollab} waitingCount={props.collabWaitingCount} />
         ) : null}
         <span className="idea-toolbar-spacer" />
         <button type="button" onClick={() => setRemoteOpen(true)}>{locale === "zh-CN" ? "远程访问" : "Remote access"}</button>
@@ -141,18 +162,7 @@ export function IdeaWorkbench(props: Props) {
         <ToolbarButton kind="settings" label={t("idea.settings")} pressed={view === "settings"} onClick={toggleSettings} />
       </header> : props.onOpenCollab && view === "chat" ? (
         <header className="idea-collab-topbar">
-          <button type="button" className="collab-entry-btn collab-entry-btn--topcenter" onClick={props.onOpenCollab} title={t("collab.entryTitle")}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <circle cx="9" cy="8" r="3" />
-              <path d="M3.5 18.5c.8-2.7 2.9-4.2 5.5-4.2s4.7 1.5 5.5 4.2" />
-              <circle cx="17" cy="9" r="2.5" />
-              <path d="M15.5 14.8c2.1.2 3.8 1.4 4.6 3.7" />
-            </svg>
-            <span>{t("collab.entryMode")}</span>
-            {(props.collabWaitingCount || 0) > 0 ? (
-              <span className="collab-entry-badge">{props.collabWaitingCount}</span>
-            ) : null}
-          </button>
+          <IdeaModeSwitch onOpenCollab={props.onOpenCollab} waitingCount={props.collabWaitingCount} />
         </header>
       ) : null}
       {view !== "chat" ? <header className="idea-view-heading">

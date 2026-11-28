@@ -12,6 +12,7 @@ export type SessionRow =
  */
 let childSessionsVisible = false;
 export const setChildSessionsVisible = (visible: boolean) => { childSessionsVisible = visible; };
+export const isChildSessionsVisible = () => childSessionsVisible;
 
 // Both the single-project list and the project groups use the same hierarchy.
 export function buildSessionRows(
@@ -26,12 +27,18 @@ export function buildSessionRows(
   const children = new Map<string, SessionItem[]>();
   const roots: SessionItem[] = [];
   for (const session of sessions) {
-    const parent = session.parent_session_key;
-    if (parent && byKey.has(parent)) {
-      const siblings = children.get(parent) || [];
-      siblings.push(session);
-      children.set(parent, siblings);
-    } else roots.push(session);
+    const parent = String(session.parent_session_key || "").trim();
+    if (parent) {
+      if (byKey.has(parent)) {
+        const siblings = children.get(parent) || [];
+        siblings.push(session);
+        children.set(parent, siblings);
+      } else if (childSessionsVisible) {
+        roots.push(session);
+      }
+    } else {
+      roots.push(session);
+    }
   }
   const selectedBranch = new Set<string>();
   let selected = byKey.get(selectedKey);

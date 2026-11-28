@@ -269,6 +269,110 @@ final class WebKitTests: XCTestCase {
     }
 
     @MainActor
+    func testSwitchingFromRelayLoginBackToLocal() async throws {
+        try await withFixture { fixture, controller in
+            controller.selectModeSegment(1)
+            let login = AppleShell.relayBaseURL.appendingPathComponent("login")
+            controller.webView.loadSimulatedRequest(URLRequest(url: login), responseHTML: "<title>Relay login</title>")
+            try await self.until("Relay login page") {
+                controller.mode == .relay && controller.connectionState == .connected &&
+                    controller.webView.url == login && controller.webView.title == "Relay login"
+            }
+
+            controller.selectModeSegment(0)
+            try await self.until("local page after Relay login") { controller.connectionState != .connecting }
+            XCTAssertEqual(controller.local?.step, .ready)
+            XCTAssertEqual(controller.connectionState, .connected)
+            XCTAssertFalse(controller.webView.isHidden)
+            let token = try await controller.webView.evaluateJavaScript("document.body.dataset.token") as? String
+            XCTAssertEqual(token, "first")
+            let stats = try await fixture.stats()
+            XCTAssertEqual(stats["sign_in"], 1)
+            XCTAssertEqual(stats["unauthorized"], 0)
+        }
+    }
+
+    @MainActor
+    func testSwitchingFromNodeToLocalAndBackKeepsBothDocuments() async throws {
+        try await withFixture { _, controller in
+            let localView = controller.webView
+            _ = try await localView.evaluateJavaScript("document.getElementById('editor').value = 'local draft'")
+            controller.selectModeSegment(1)
+            let node = AppleShell.relayBaseURL.appendingPathComponent("n/1/")
+            let relayView = controller.webView
+            relayView.loadSimulatedRequest(URLRequest(url: node), responseHTML: "<title>Node 1</title><textarea></textarea>")
+            try await self.until("node 1 open") { relayView.title == "Node 1" && controller.connectionState == .connected }
+            _ = try await relayView.evaluateJavaScript("history.replaceState({}, '', '?session=37#reply'); document.querySelector('textarea').value = 'relay draft'")
+            let nodeSession = relayView.url
+
+            for _ in 0..<2 {
+                controller.selectModeSegment(0)
+                try await self.until("local page visible") { controller.connectionState == .connected }
+                let localDraft = try await controller.webView.evaluateJavaScript("document.getElementById('editor').value") as? String
+                XCTAssertEqual(localDraft, "local draft")
+
+                controller.selectModeSegment(1)
+                XCTAssertTrue(controller.webView === relayView)
+                XCTAssertNotNil(relayView.superview)
+                XCTAssertNil(localView.superview)
+                XCTAssertEqual(controller.connectionState, .connected)
+                XCTAssertEqual(controller.webView.url, nodeSession)
+                let draft = try await controller.webView.evaluateJavaScript("document.querySelector('textarea')?.value") as? String
+                XCTAssertEqual(draft, "relay draft")
+            }
+        }
+    }
+
+    @MainActor
+    func testNodePickerOpensRelayListAndModeSwitchKeepsTheNewNode() async throws {
+        try await withFixture { _, controller in
+            controller.showWindow(nil)
+            controller.selectModeSegment(1)
+            let node = AppleShell.relayBaseURL.appendingPathComponent("n/1/")
+            controller.webView.loadSimulatedRequest(URLRequest(url: node), responseHTML: "<title>Node 1</title>")
+            try await self.until("node 1 open") { controller.webView.title == "Node 1" && controller.connectionState == .connected }
+
+            let toolbar = try XCTUnwrap(controller.window?.toolbar)
+            let stack = try XCTUnwrap(toolbar.items.first?.view as? NSStackView)
+            let button = try XCTUnwrap(stack.arrangedSubviews.compactMap { $0 as? NSButton }.first { $0.title == "切换节点" })
+            controller.window?.contentView?.superview?.layoutSubtreeIfNeeded()
+            XCTAssertTrue(button.window === controller.window)
+            XCTAssertFalse(button.isHidden)
+            XCTAssertGreaterThan(button.visibleRect.width, 0)
+            button.performClick(nil)
+            XCTAssertEqual(controller.requestedURL, MacWindowController.relayNodes)
+
+            let secondNode = AppleShell.relayBaseURL.appendingPathComponent("n/2/")
+            controller.webView.loadSimulatedRequest(URLRequest(url: secondNode), responseHTML: "<title>Node 2</title>")
+            try await self.until("node 2 open") { controller.webView.title == "Node 2" && controller.connectionState == .connected }
+            controller.selectModeSegment(0)
+            XCTAssertTrue(button.isHidden)
+            controller.selectModeSegment(1)
+            XCTAssertEqual(controller.webView.url, secondNode)
+            XCTAssertEqual(controller.webView.title, "Node 2")
+            XCTAssertFalse(button.isHidden)
+        }
+    }
+
+    @MainActor
+    func testLocalBackendChangedWhileRelayWasOpen() async throws {
+        try await withFixture { fixture, controller in
+            let localURL = fixture.origin.appendingPathComponent("project").appending(queryItems: [URLQueryItem(name: "session", value: "37")])
+            controller.load(localURL)
+            try await self.until("local session open") { controller.webView.url == localURL && controller.connectionState == .connected }
+            controller.selectModeSegment(1)
+            try await fixture.rotate(token: "new-backend", mode: "replace")
+            controller.selectModeSegment(0)
+            try await self.until("restored local session") {
+                try await controller.webView.evaluateJavaScript("document.body.dataset.token") as? String == "new-backend" &&
+                    controller.webView.url == localURL && controller.local?.step == .ready
+            }
+            let stats = try await fixture.stats()
+            XCTAssertEqual(stats["sign_in"], 2)
+        }
+    }
+
+    @MainActor
     func testToolbarModeSwitcherAndStatusReflectLocalAndRelay() async throws {
         try await withFixture { _, controller in
             XCTAssertFalse(controller.isPopup)
@@ -276,9 +380,17 @@ final class WebKitTests: XCTestCase {
             XCTAssertEqual(controller.modeSegmentControl?.selectedSegment, 0)
             XCTAssertEqual(controller.connectionState, .connected)
             XCTAssertEqual(controller.connectionStatusText, "本机 · 已连接")
+            let toolbarItems = controller.window?.toolbar?.items.map(\.itemIdentifier.rawValue) ?? []
+            XCTAssertEqual(toolbarItems, ["modeSwitcher"])
+            XCTAssertEqual(controller.modeSegmentControl?.toolTip(forSegment: 0), "本机 · 已连接（⌘⇧1 切换）")
+            XCTAssertEqual(controller.modeSegmentControl?.image(forSegment: 0)?.accessibilityDescription, "本机 · 已连接")
+            XCTAssertEqual(controller.modeSegmentControl?.toolTip(forSegment: 1), "切换到远程 Relay（⌘⇧2）")
+            XCTAssertEqual(controller.modeSegmentControl?.image(forSegment: 1)?.accessibilityDescription, "远程 Relay 模式")
 
             controller.selectModeSegment(1)
             XCTAssertEqual(controller.mode, .relay)
+            XCTAssertEqual(controller.modeSegmentControl?.toolTip(forSegment: 0), "切换到本机（⌘⇧1）")
+            XCTAssertTrue(controller.modeSegmentControl?.toolTip(forSegment: 1)?.hasPrefix("远程 · ") == true)
             XCTAssertEqual(controller.modeSegmentControl?.selectedSegment, 1)
             XCTAssertEqual(controller.requestedURL, MacWindowController.relayNodes)
             XCTAssertTrue(controller.connectionStatusText.hasPrefix("远程 · "))

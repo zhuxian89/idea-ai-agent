@@ -27,6 +27,7 @@ type Pool struct {
 	acp        *acp.Runtime
 	claude     *claude.Runtime
 	codex      *codex.Runtime
+	agyQuota   *antigravityQuotaStore
 }
 
 type sessionEntry struct {
@@ -53,6 +54,7 @@ func NewPool(cfg Config) *Pool {
 		acp:        acp.NewRuntime(processCtx),
 		claude:     claude.NewRuntime(),
 		codex:      codex.NewRuntime(),
+		agyQuota:   newAntigravityQuotaStore(),
 	}
 }
 
@@ -511,10 +513,12 @@ func (p *Pool) codexRuntimeOptions(agentName string) (codex.OpenOptions, error) 
 
 func (p *Pool) UpdateConfig(cfg Config) Config {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	cfg = p.applyRuntimeEnvOverridesLocked(cfg)
 	p.cfg = cfg
-	return p.cfg
+	quota := p.agyQuota
+	p.mu.Unlock()
+	quota.invalidate("")
+	return cfg
 }
 
 func (p *Pool) SetAgentEnv(agentName string, env map[string]string) error {
@@ -522,16 +526,23 @@ func (p *Pool) SetAgentEnv(agentName string, env map[string]string) error {
 		return errors.New("agent required")
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	found := false
 	for i := range p.cfg.Agents {
 		if p.cfg.Agents[i].Name != agentName {
 			continue
 		}
 		p.runtimeEnv[agentName] = cloneEnv(env)
 		p.cfg.Agents[i].Env = cloneEnv(env)
-		return nil
+		found = true
+		break
 	}
-	return errors.New("agent not configured: " + agentName)
+	quota := p.agyQuota
+	p.mu.Unlock()
+	if !found {
+		return errors.New("agent not configured: " + agentName)
+	}
+	quota.invalidate(agentName)
+	return nil
 }
 
 func (p *Pool) applyRuntimeEnvOverridesLocked(cfg Config) Config {

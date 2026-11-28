@@ -756,7 +756,7 @@ export function ActionBar({
       // event, so an IME can finish committing its composition text.
       return true;
     }
-    if (event?.shiftKey) {
+    if (remotePhone || event?.shiftKey) {
       return false;
     }
     if (candidates.length > 0) {
@@ -777,7 +777,7 @@ export function ActionBar({
     event?.stopPropagation();
     void handleSend();
     return true;
-  }, [candidates, activeCandidateIndex, applyCandidate, handleSend, isCompositionActive, mode]);
+  }, [candidates, activeCandidateIndex, applyCandidate, handleSend, isCompositionActive, mode, remotePhone]);
 
   const handleEditorPaste = useCallback((event: React.ClipboardEvent<HTMLDivElement>) => {
     if (sending || !currentRootId) {
@@ -1113,7 +1113,7 @@ export function ActionBar({
               onKeyDown={handleKeyDown}
               onPaste={handleEditorPaste}
               onEnter={handleEditorEnter}
-              enterKeyHint="send"
+              enterKeyHint={remotePhone ? "enter" : "send"}
               onCompositionStart={() => {
                 isComposingRef.current = true;
               }}

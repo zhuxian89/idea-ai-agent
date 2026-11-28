@@ -247,7 +247,7 @@ export function useExternalSessionImport({ appFoundationApi, workbenchLayoutApi,
       if (failedKeys.size === 0) {
         exitImportMode();
       }
-      const payload = await sessionService.fetchSessions(rootID, {});
+      const payload = await sessionService.fetchSessions(rootID, { topLevel: true });
       const next = [...payload.items, ...payload.pinnedItems]
         .map((item) => toSessionItem(rootID, item))
         .filter((item): item is SessionItem => !!item);

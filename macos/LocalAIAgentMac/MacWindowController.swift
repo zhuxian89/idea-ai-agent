@@ -13,65 +13,6 @@ enum ConnectionState: Equatable {
 private enum MainToolbarItem {
     static let toolbarID = NSToolbar.Identifier("LocalAIAgentMainToolbar")
     static let modeSwitcher = NSToolbarItem.Identifier("modeSwitcher")
-    static let statusBadge = NSToolbarItem.Identifier("statusBadge")
-    static let reload = NSToolbarItem.Identifier("reload")
-}
-
-private final class StatusPillView: NSView {
-    private let dotView = NSView()
-    let label = NSTextField(labelWithString: "")
-    private var dotColor: NSColor = .systemOrange
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.cornerRadius = 11
-        layer?.borderWidth = 0.5
-
-        dotView.wantsLayer = true
-        dotView.layer?.cornerRadius = 4
-        dotView.translatesAutoresizingMaskIntoConstraints = false
-
-        label.font = .systemFont(ofSize: 12, weight: .medium)
-        label.textColor = .labelColor
-        label.lineBreakMode = .byTruncatingTail
-        label.translatesAutoresizingMaskIntoConstraints = false
-
-        addSubview(dotView)
-        addSubview(label)
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 24),
-            dotView.widthAnchor.constraint(equalToConstant: 8),
-            dotView.heightAnchor.constraint(equalToConstant: 8),
-            dotView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 9),
-            dotView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            label.leadingAnchor.constraint(equalTo: dotView.trailingAnchor, constant: 6),
-            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            label.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
-        applyAppearanceColors()
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
-
-    func update(text: String, color: NSColor) {
-        label.stringValue = text
-        dotColor = color
-        applyAppearanceColors()
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        applyAppearanceColors()
-    }
-
-    private func applyAppearanceColors() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            dotView.layer?.backgroundColor = dotColor.cgColor
-            layer?.backgroundColor = dotColor.withAlphaComponent(0.12).cgColor
-            layer?.borderColor = dotColor.withAlphaComponent(0.28).cgColor
-        }
-    }
 }
 
 @MainActor
@@ -93,8 +34,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
 
     // Toolbar controls (main windows only)
     private(set) var modeSegmentControl: NSSegmentedControl?
-    private var statusPillView: StatusPillView?
-    private var reloadToolbarButton: NSButton?
+    private lazy var relayNodesButton = NSButton(title: "切换节点", target: self, action: #selector(showRelayNodes))
 
     // Native onboarding / status / recovery UI
     private let messageContainer = NSView()
@@ -122,18 +62,25 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
     private var isRunningBackendProcess = false
     private var titleObservation: NSKeyValueObservation?
     private var systemAppearanceObservation: NSKeyValueObservation?
-    private var expectedNavigation: WKNavigation?
-    var requestedURL: URL?
+    private var localEntryNavigation: WKNavigation?
+    var requestedURL: URL? { page.requestedURL }
     /// The page to bring back once the backend publishes its connection details again.
     private var reconnectTarget: URL?
     /// The page on screen when a session renewal started; sign-in replaces it, and a download does not bring it back.
     private var pageBeforeRenewal: URL?
-    var navigationStatus: Int?
-    var local: LocalConnection?
-    private(set) var mode: ConnectionMode
-    private(set) var connectionState: ConnectionState = .connecting
-    var origin: BridgeOrigin { BridgeOrigin(mode: mode, local: local?.descriptor.origin) }
-    let webView: WKWebView
+    private(set) var page: MacModePage
+    private var otherPage: MacModePage?
+    var local: LocalConnection? {
+        get { page.local }
+        set { page.local = newValue }
+    }
+    var mode: ConnectionMode { page.mode }
+    var connectionState: ConnectionState {
+        get { page.state }
+        set { page.state = newValue }
+    }
+    var origin: BridgeOrigin { page.origin }
+    var webView: WKWebView { page.webView }
     let isPopup: Bool
     lazy var downloads = MacDownloads(owner: self)
     weak var appDelegate: MacAppDelegate?
@@ -141,7 +88,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
     var isShowingMessage: Bool { !messageContainer.isHidden }
     var primaryActionTitle: String? { primaryButton.isHidden ? nil : primaryButton.title }
     var logOutputText: String { logTextView.string }
-    var connectionStatusText: String { statusPillView?.label.stringValue ?? statusSummary().text }
+    var connectionStatusText: String { statusSummary().text }
 
     init(
         mode: ConnectionMode,
@@ -152,24 +99,17 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         backendManager: StandaloneBackendManager? = nil,
         autoInstallOnMissing: Bool = false
     ) {
-        self.mode = mode
         self.descriptorDirectory = directory
         self.backendManager = backendManager ?? StandaloneBackendManager(descriptorDirectory: directory)
         self.autoInstallOnMissing = autoInstallOnMissing
         isPopup = popupConfiguration != nil
+        page = MacModePage(mode: mode, dataStore: dataStore ?? .default(), popup: popupConfiguration)
         if let localDescriptor {
-            local = LocalConnection(descriptor: localDescriptor)
-            local?.pageFinished()
-            connectionState = .connected
+            page.local = LocalConnection(descriptor: localDescriptor)
+            page.local?.pageFinished()
+            page.state = .connected
             hasConnectedLocally = true
         }
-        let configuration = popupConfiguration ?? WKWebViewConfiguration()
-        if popupConfiguration == nil {
-            configuration.websiteDataStore = dataStore ?? .default()
-            configuration.userContentController.addScriptMessageHandler(MacBridge(), contentWorld: .page, name: MacBridge.name)
-            configuration.userContentController.addUserScript(WKUserScript(source: MacBridge.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        }
-        webView = WKWebView(frame: .zero, configuration: configuration)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1120, height: 760),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -185,24 +125,12 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
             installToolbar(on: window)
         }
         window.center()
-        webView.navigationDelegate = self
-        webView.uiDelegate = self
         let content = NSView()
         window.contentView = content
-        webView.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(webView)
-        NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: content.topAnchor),
-            webView.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            webView.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-        ])
         configureMessage(in: content)
+        attachPage()
         updateModeAndStatusUI()
         if isPopup { watchDescriptor() }
-        titleObservation = webView.observe(\.title, options: [.new]) { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.updateTitle() }
-        }
         // The window's appearance follows the page theme, so the page reads the system setting from the application.
         systemAppearanceObservation = NSApplication.shared.observe(\.effectiveAppearance, options: [.initial, .new]) { [weak self] app, _ in
             MainActor.assumeIsolated { self?.webView.appearance = app.effectiveAppearance }
@@ -211,49 +139,79 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
 
+    private func attachPage() {
+        guard let content = window?.contentView else { return }
+        page.owner = self
+        webView.uiDelegate = self
+        webView.appearance = NSApp.effectiveAppearance
+        webView.frame = content.bounds
+        webView.autoresizingMask = [.width, .height]
+        content.addSubview(webView, positioned: .below, relativeTo: messageContainer)
+        titleObservation = webView.observe(\.title, options: [.new]) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.updateTitle() }
+        }
+        setChrome(page.theme)
+    }
+
     func open(_ mode: ConnectionMode, target: URL? = nil) {
-        cancelBackendTask()
-        webView.stopLoading()
-        descriptorWatch = nil
-        local = nil
-        self.mode = mode
-        connectionState = .connecting
-        updateModeAndStatusUI()
+        if mode != self.mode {
+            cancelBackendTask()
+            descriptorWatch = nil
+            localEntryNavigation = nil
+            if self.mode == .local && local?.step != .ready { webView.stopLoading() }
+            webView.uiDelegate = nil
+            webView.removeFromSuperview()
+            let next = otherPage ?? MacModePage(mode: mode, dataStore: webView.configuration.websiteDataStore)
+            otherPage = page
+            page = next
+            attachPage()
+        }
         switch mode {
         case .relay:
             showPage()
-            load(target ?? Self.relayNodes)
+            if let target {
+                load(target)
+            } else if page.requestedURL == nil || page.state == .disconnected {
+                load(page.requestedURL ?? Self.relayNodes)
+            }
         case .local:
+            if let failed = page.pendingUnauthorizedURL {
+                page.pendingUnauthorizedURL = nil
+                if target == nil {
+                    recoverLocalSession(failedURL: failed)
+                    watchDescriptor()
+                    return
+                }
+            }
+            let destination = target ?? local?.step.target ?? localPage ?? reconnectTarget
             do {
-                startSignIn(LocalConnection(descriptor: try readDescriptor(), target: target))
+                let descriptor = try readDescriptor()
+                if target == nil, descriptor == local?.descriptor, local?.step == .ready, page.state == .connected {
+                    showPage()
+                } else {
+                    startSignIn(LocalConnection(descriptor: descriptor, target: destination))
+                }
             } catch {
-                reconnectTarget = target
-                presentMissingLocalBackend(allowAutoInstall: target == nil)
+                local = nil
+                reconnectTarget = destination
+                presentMissingLocalBackend(allowAutoInstall: destination == nil)
             }
             watchDescriptor()
         }
+        if !webView.isHidden { window?.makeFirstResponder(webView) }
+        updateModeAndStatusUI()
     }
 
     func load(_ url: URL) {
-        requestedURL = url
-        navigationStatus = nil
-        expectedNavigation = webView.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12))
+        page.requestedURL = url
+        page.navigationStatus = nil
+        page.state = .connecting
+        page.expectedNavigation = webView.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12))
     }
-
-    func navigationStarted(_ navigation: WKNavigation?) {
-        expectedNavigation = navigation
-        navigationStatus = nil
-        if connectionState != .installing && connectionState != .starting {
-            connectionState = .connecting
-            updateModeAndStatusUI()
-        }
-    }
-
-    func navigationDiscarded() { expectedNavigation = nil }
 
     /// A response that turns into a download never reaches `didFinish`, so it must end a pending session restore itself.
     func navigationBecameDownload() {
-        expectedNavigation = nil
+        page.expectedNavigation = nil
         guard case .restoring = local?.step else { return }
         if let page = pageBeforeRenewal {
             pageBeforeRenewal = nil
@@ -268,10 +226,15 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
     }
 
     func navigationFinished(_ navigation: WKNavigation?) {
-        guard navigation === expectedNavigation, let url = webView.url else { return }
+        guard let url = webView.url else { return }
+        if let navigation, navigation === localEntryNavigation, let local {
+            localEntryNavigation = nil
+            load(local.descriptor.signInURL)
+            return
+        }
         if case .signingIn = local?.step {
             // The backend's 303 removes the token before a page can be displayed.
-            guard let status = navigationStatus, (200..<300).contains(status),
+            guard let status = page.navigationStatus, (200..<300).contains(status),
                   URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains(where: { $0.name == "ide_token" }) != true else {
                 connectionState = .disconnected
                 showLocalConnectionFailure("本机独立后台未能建立会话。请确认后台已启动后重试，或切换至远程 Relay。")
@@ -281,20 +244,13 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         } else {
             local?.pageFinished()
         }
-        pageBeforeRenewal = nil
         if mode == .local {
+            pageBeforeRenewal = nil
             hasConnectedLocally = true
         }
         connectionState = .connected
         showPage()
         updateModeAndStatusUI()
-    }
-
-    /// The URL a local backend refused with `401` because the session cookie is stale, if `response` is such a refusal.
-    func rejectedURL(_ response: URLResponse?) -> URL? {
-        guard mode == .local, let http = response as? HTTPURLResponse, http.statusCode == 401, let url = http.url,
-              local?.descriptor.origin.contains(url) == true else { return nil }
-        return url
     }
 
     func recoverLocalSession(failedURL: URL) {
@@ -314,9 +270,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         showLocalConnectionFailure("本机独立后台拒绝了会话。请确认后台已启动后重试。")
     }
 
-    func navigationFailed(_ navigation: WKNavigation?, error: Error) {
-        guard navigation === expectedNavigation, (error as NSError).code != NSURLErrorCancelled else { return }
-        connectionState = .disconnected
+    func showNavigationFailure() {
         if mode == .local {
             showLocalConnectionFailure("无法连接本机独立后台。请启动后台后重试，也可以切换至远程 Relay。")
         } else {
@@ -325,6 +279,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
     }
 
     func setChrome(_ theme: ThemeColor) {
+        page.theme = theme
         let color = NSColor(srgbRed: theme.red, green: theme.green, blue: theme.blue, alpha: 1)
         window?.backgroundColor = color
         window?.appearance = NSAppearance(named: theme.lightStatusBar ? .darkAqua : .aqua)
@@ -359,6 +314,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
     }
 
     @objc private func useRelay() { appDelegate?.select(.relay, in: self) ?? open(.relay) }
+    @objc func showRelayNodes() { open(.relay, target: Self.relayNodes) }
     @objc private func useLocal() { appDelegate?.select(.local, in: self) ?? open(.local) }
 
     @objc private func switchModeTapped() {
@@ -421,29 +377,12 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         segment.segmentStyle = .automatic
         segment.setLabel("本机", forSegment: 0)
         segment.setLabel("远程 Relay", forSegment: 1)
-        if let localIcon = NSImage(systemSymbolName: "desktopcomputer", accessibilityDescription: "本机模式") {
-            segment.setImage(localIcon, forSegment: 0)
-            segment.setImageScaling(.scaleProportionallyDown, forSegment: 0)
-        }
-        if let relayIcon = NSImage(systemSymbolName: "globe", accessibilityDescription: "远程 Relay 模式") {
-            segment.setImage(relayIcon, forSegment: 1)
-            segment.setImageScaling(.scaleProportionallyDown, forSegment: 1)
-        }
         segment.setWidth(82, forSegment: 0)
         segment.setWidth(110, forSegment: 1)
         segment.target = self
         segment.action = #selector(modeSegmentChanged(_:))
-        segment.toolTip = "切换本机后台或远程 Relay（⌘⇧1 / ⌘⇧2）"
         modeSegmentControl = segment
-
-        let pill = StatusPillView()
-        statusPillView = pill
-
-        let reloadButton = NSButton(title: "", target: self, action: #selector(reloadPage))
-        reloadButton.bezelStyle = .texturedRounded
-        reloadButton.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "刷新")
-        reloadButton.toolTip = "刷新页面（⌘R）"
-        reloadToolbarButton = reloadButton
+        updateModeSegments()
 
         let toolbar = NSToolbar(identifier: MainToolbarItem.toolbarID)
         toolbar.delegate = self
@@ -458,10 +397,6 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [
             MainToolbarItem.modeSwitcher,
-            .flexibleSpace,
-            MainToolbarItem.statusBadge,
-            .flexibleSpace,
-            MainToolbarItem.reload,
         ]
     }
 
@@ -474,15 +409,12 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         switch itemIdentifier {
         case MainToolbarItem.modeSwitcher:
             item.label = "连接模式"
-            item.view = modeSegmentControl
-            return item
-        case MainToolbarItem.statusBadge:
-            item.label = "连接状态"
-            item.view = statusPillView
-            return item
-        case MainToolbarItem.reload:
-            item.label = "刷新"
-            item.view = reloadToolbarButton
+            guard let modeSegmentControl else { return nil }
+            relayNodesButton.bezelStyle = .texturedRounded
+            relayNodesButton.toolTip = "打开 Relay 节点列表"
+            let controls = NSStackView(views: [modeSegmentControl, relayNodesButton])
+            controls.spacing = 6
+            item.view = controls
             return item
         default:
             return nil
@@ -693,7 +625,13 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         webView.isHidden = true
         messageContainer.isHidden = true
         updateModeAndStatusUI()
-        load(connection.descriptor.signInURL)
+        // Start from a local document so WebKit sends the Strict cookie on the backend's redirect.
+        if let current = webView.backForwardList.currentItem?.url, !connection.descriptor.origin.contains(current) {
+            localEntryNavigation = webView.loadHTMLString("", baseURL: connection.descriptor.origin.url)
+            page.expectedNavigation = localEntryNavigation
+        } else {
+            load(connection.descriptor.signInURL)
+        }
     }
 
     private func watchDescriptor() {
@@ -1017,7 +955,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         case (.local, .disconnected):
             return ("本机 · 未连接", .systemRed)
         case (.relay, .connected):
-            return ("远程 · Relay", .systemBlue)
+            return ("远程 · 已连接", .systemGreen)
         case (.relay, .connecting):
             return ("远程 · 连接中", .systemOrange)
         case (.relay, _):
@@ -1025,12 +963,40 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         }
     }
 
-    private func updateModeAndStatusUI() {
-        modeSegmentControl?.selectedSegment = mode == .local ? 0 : 1
-        let summary = statusSummary()
-        statusPillView?.update(text: summary.text, color: summary.color)
-        reloadToolbarButton?.isEnabled = !isRunningBackendProcess
+    func updateModeAndStatusUI() {
+        updateModeSegments()
         updateTitle()
+    }
+
+    /// 连接的是谁由选中的那一项表示；连接状态是选中项前面的圆点，悬停显示完整说明，不再单独占一块。
+    private func updateModeSegments() {
+        guard let control = modeSegmentControl else { return }
+        relayNodesButton.isHidden = mode != .relay
+        let selected = mode == .local ? 0 : 1
+        control.selectedSegment = selected
+        let summary = statusSummary()
+        let icons = [("desktopcomputer", "本机模式"), ("globe", "远程 Relay 模式")]
+        for (index, icon) in icons.enumerated() {
+            if index == selected {
+                control.setImage(Self.statusDot(color: summary.color, description: summary.text), forSegment: index)
+                control.setToolTip("\(summary.text)（⌘⇧\(index + 1) 切换）", forSegment: index)
+            } else {
+                control.setImage(NSImage(systemSymbolName: icon.0, accessibilityDescription: icon.1), forSegment: index)
+                control.setToolTip("切换到\(index == 0 ? "本机" : "远程 Relay")（⌘⇧\(index + 1)）", forSegment: index)
+            }
+            control.setImageScaling(.scaleProportionallyDown, forSegment: index)
+        }
+    }
+
+    private static func statusDot(color: NSColor, description: String) -> NSImage {
+        let image = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { rect in
+            color.setFill()
+            NSBezierPath(ovalIn: rect.insetBy(dx: 3, dy: 3)).fill()
+            return true
+        }
+        image.isTemplate = false
+        image.accessibilityDescription = description
+        return image
     }
 
     private func updateTitle() {

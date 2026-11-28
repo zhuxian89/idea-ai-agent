@@ -393,8 +393,8 @@
 }
 
 .collab-shell[data-narrow="1"] .collab-run-item {
-  min-height: 48px;
-  padding: 9px 6px 9px 10px;
+  min-height: 44px;
+  padding: 0 4px 0 10px;
 }
 
 .collab-shell[data-narrow="1"] .collab-run-delete {
@@ -607,28 +607,28 @@
 .collab-run-group-body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin: 4px 0 0 10px;
+  gap: 2px;
+  margin: 2px 0 0 10px;
   padding-left: 8px;
   border-left: 1px solid var(--cb-border);
 }
 
 .collab-run-item {
   width: 100%;
-  padding: 8px 8px 8px 10px;
+  min-height: 38px;
+  padding: 0 6px 0 8px;
   border-radius: 10px;
-  border: 1px solid var(--cb-border);
-  background: var(--cb-subtle);
+  border: 1px solid transparent;
+  background: transparent;
   text-align: left;
   cursor: pointer;
   display: flex;
-  align-items: flex-start;
-  gap: 6px;
+  align-items: center;
+  gap: 7px;
   transition: border-color 0.14s ease, background 0.14s ease;
 }
 
 .collab-run-item:hover {
-  border-color: var(--cb-card-border);
   background: var(--cb-hover);
 }
 
@@ -639,20 +639,20 @@
 
 .collab-run-item.active {
   background: var(--cb-accent-soft);
-  border-color: color-mix(in srgb, var(--cb-accent) 45%, var(--cb-border));
+  border-color: color-mix(in srgb, var(--cb-accent) 55%, var(--cb-border));
 }
 
 .collab-run-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  margin-top: 0;
   flex-shrink: 0;
   background: var(--cb-card-border);
 }
 
 .collab-run-dot.waiting_user {
   background: var(--cb-amber);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cb-amber) 22%, transparent);
 }
 
 .collab-run-dot.completed {
@@ -665,6 +665,7 @@
 
 .collab-run-dot.running {
   background: var(--cb-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cb-accent) 24%, transparent);
 }
 
 html[data-glow="on"] .collab-run-dot.running {
@@ -676,42 +677,47 @@ html:not([data-remote-ui]) .collab-run-dot.running {
   animation: collabPulseDot 1.8s ease-in-out infinite;
 }
 
-.collab-run-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-/* 类型标签：快速 = 主题强调色，大会 = 紫色，大会转入快速实现 = 紫色描边 */
+/* 类型纯图标：快速 = 闪电（主题色），大会 = 多人（紫色），大会转快速 = 多人 + 右下角迷你闪电 */
 .collab-run-kind {
+  position: relative;
   flex: none;
-  padding: 0 6px;
-  border-radius: 5px;
-  font-size: 10.5px;
-  font-weight: 650;
-  line-height: 17px;
-  white-space: nowrap;
-  background: var(--cb-accent-soft);
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--cb-accent);
 }
 
-.collab-run-kind[data-kind="group"] {
-  background: color-mix(in srgb, var(--cb-violet) 15%, transparent);
+.collab-run-kind[data-kind="group"],
+.collab-run-kind[data-kind="both"] {
   color: var(--cb-violet);
 }
 
-.collab-run-kind[data-kind="both"] {
-  background: transparent;
-  color: var(--cb-violet);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cb-violet) 55%, transparent);
+.collab-run-kind-sub {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--cb-sidebar-bg, var(--rd-frame, var(--sidebar-bg, #030712)));
+  color: var(--cb-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.collab-run-item.active .collab-run-kind-sub {
+  background: color-mix(in srgb, var(--cb-accent) 16%, var(--cb-sidebar-bg, var(--rd-frame, var(--sidebar-bg, #030712))));
 }
 
 .collab-run-title {
+  flex: 1;
   min-width: 0;
   font-size: 13px;
   font-weight: 500;
+  line-height: 1.35;
   color: var(--cb-text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -723,36 +729,19 @@ html:not([data-remote-ui]) .collab-run-dot.running {
   font-weight: 600;
 }
 
-.collab-run-sub {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--cb-text-sec);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.collab-run-status {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.collab-run-members {
-  display: block;
-  font-size: 10.5px;
+.collab-run-time {
+  flex: none;
+  font-size: 11px;
   color: var(--cb-text-ter);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .collab-run-delete {
   flex: none;
   width: 22px;
   height: 22px;
-  font-size: 12px;
+  font-size: 14px;
   opacity: 0;
 }
 
@@ -760,8 +749,27 @@ html:not([data-remote-ui]) .collab-run-dot.running {
 .collab-run-item:focus-within .collab-run-delete,
 .collab-run-item.active .collab-run-delete { opacity: 1; }
 
+@media (hover: hover) {
+  .collab-shell:not([data-narrow="1"]) .collab-run-item:hover .collab-run-time,
+  .collab-shell:not([data-narrow="1"]) .collab-run-item:focus-within .collab-run-time,
+  .collab-shell:not([data-narrow="1"]) .collab-run-item.active .collab-run-time {
+    display: none;
+  }
+  .collab-shell:not([data-narrow="1"]) .collab-run-item:not(:hover):not(:focus-within):not(.active) .collab-run-delete {
+    display: none;
+  }
+}
+
+.collab-shell[data-narrow="1"] .collab-run-delete {
+  display: inline-flex;
+  opacity: 1;
+}
+
 @media (hover: none) {
-  .collab-run-delete { opacity: 1; }
+  .collab-run-delete {
+    display: inline-flex;
+    opacity: 1;
+  }
 }
 
 .collab-run-more {

@@ -1192,17 +1192,19 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
   await page.getByRole("button", { name: "打开文件树菜单" }).click();
   await expect(page.getByRole("button", { name: /Agent 状态框流光/ })).toBeVisible();
   await page.getByRole("button", { name: "打开文件树菜单" }).click();
+  const modeSwitch = page.locator(".remote-topbar-left .remote-mode-switch:visible").first();
+  await expect(modeSwitch).toBeVisible();
+  await expect(modeSwitch.getByRole("button", { name: "单聊" })).toHaveAttribute("aria-pressed", "true");
   const entryBtn = page.locator(".remote-topbar .collab-entry-btn:visible").first();
   await expect(entryBtn).toBeVisible();
-  await expect(entryBtn).toContainText("多Agent模式");
+  await expect(entryBtn).toContainText("多Agent");
   await expect(entryBtn.locator(".collab-entry-badge")).toHaveText("2");
   await expect(page.locator(".workspace-sessions .collab-entry-btn")).toHaveCount(0);
-  const topCenterBox = await entryBtn.boundingBox();
-  assert.ok(topCenterBox, "top-center entry button must have bounding box");
-  const entryCenterX = topCenterBox.x + topCenterBox.width / 2;
+  const topLeftBox = await entryBtn.boundingBox();
+  assert.ok(topLeftBox, "top-left segmented entry button must have bounding box");
   assert.ok(
-    Math.abs(entryCenterX - 1440 / 2) <= 6,
-    `expected 多Agent模式 centered near 720px, got ${entryCenterX}px`,
+    topLeftBox.x < 1440 / 3,
+    `expected 多Agent segmented switch in top-left area, got x=${topLeftBox.x}px`,
   );
   if (screenshotDir) {
     await page.screenshot({ path: path.join(screenshotDir, "00-desktop-topbar-center.png") });
@@ -1328,11 +1330,8 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
   await expect(runningCard).toHaveAttribute("data-glow-active", "");
   await expect.poll(() => readGlow(runningCard)).toEqual(["visible", "glow-flow, glow-breathe", "\"\""]);
   await expect(runningDot).toHaveCSS("animation-name", "collabPulseDot");
-  const completedDots = page.locator(".collab-run-dot.completed");
-  expect(await completedDots.count()).toBeGreaterThan(0);
-  for (let index = 0; index < await completedDots.count(); index += 1) {
-    await expect(completedDots.nth(index)).toHaveCSS("animation-name", "none");
-  }
+  // Completed runs stay quiet without a status dot so only active/waiting/failed items draw attention.
+  await expect(page.locator(".collab-run-dot.completed")).toHaveCount(0);
   await expect(page.locator(".collab-detail-body")).not.toHaveClass(/remote-glow-frame/);
   await expect(page.locator(".collab-detail-footer .remote-status-activity.remote-glow-frame")).toHaveCount(1);
   if (screenshotDir) {
@@ -1781,8 +1780,8 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
   // R1 & R5: Historical run with empty model must NOT echo live agent default model,
   // and bracketed attachment path [file: ...截图[1].png] must render thumbnail without stray ".png]" text
   const defaultModelRunItem = page.locator(".collab-run-item", { hasText: "附件：截图[1].png" });
-  await expect(defaultModelRunItem).toContainText("Codex · 默认模型 · high");
-  await expect(defaultModelRunItem).not.toContainText("gpt-5.3-codex");
+  await expect(defaultModelRunItem).toHaveAttribute("title", /Codex · 默认模型 · high/);
+  await expect(defaultModelRunItem).not.toHaveAttribute("title", /gpt-5\.3-codex/);
   await defaultModelRunItem.click();
   await expect(page.locator(".collab-card.st-skipped .collab-tc-status")).toHaveText(["已跳过", "已跳过"]);
   await expect(quickModels.getByRole("group", { name: /主模型 · Codex · 默认模型/ })).toContainText("默认模型 · high");
@@ -2009,9 +2008,12 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
   // 4. IDEA Compact Toolwindow Layout (?ide=1)
   await page.setViewportSize({ width: 520, height: 860 });
   await page.goto("https://entry.test/?ide=1");
+  const ideaSwitch = page.locator(".idea-mode-switch:visible").first();
+  await expect(ideaSwitch).toBeVisible();
+  await expect(ideaSwitch.getByRole("button", { name: "单聊" })).toHaveAttribute("aria-pressed", "true");
   const ideaEntry = page.locator(".collab-entry-btn:visible").first();
   await expect(ideaEntry).toBeVisible();
-  await expect(ideaEntry).toContainText("多Agent模式");
+  await expect(ideaEntry).toContainText("多Agent");
   await ideaEntry.click();
   await expect(page.locator(".collab-shell")).toBeVisible();
   await page.getByRole("button", { name: /运行列表/ }).first().click();
@@ -2148,7 +2150,8 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
 
   // 记录列表按项目分组，每条带类型标签；删除需二次确认；其他项目的记录直接点开，项目自动切换，不用来回切项目。
   await page.getByRole("button", { name: "运行列表" }).click();
-  await expect(page.locator(".collab-run-item", { hasText: "重构流式控制块过滤器" }).locator(".collab-run-kind")).toHaveText("快速");
+  await expect(page.locator(".collab-run-item", { hasText: "重构流式控制块过滤器" }).locator(".collab-run-kind")).toHaveAttribute("data-kind", "quick");
+  await expect(page.locator(".collab-run-item", { hasText: "重构流式控制块过滤器" }).locator(".collab-run-kind")).toHaveAttribute("aria-label", "快速");
   await expect(page.locator('.collab-run-group[data-current="1"] .collab-run-group-name')).toHaveText("idea-ai-agent");
   const deletableItem = page.locator(".collab-run-item", { hasText: "第二条独立待裁决任务" });
   const collabNewBtnBox = await page.locator(".collab-new-btn").boundingBox();

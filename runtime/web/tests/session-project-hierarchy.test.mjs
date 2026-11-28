@@ -83,3 +83,31 @@ for (const kind of ["side", "phone"]) test(`sessions sit visibly under their pro
   const gap = m[1].heading.top - m[0].cards.at(-1).bottom;
   assert.ok(gap >= 14, `only ${gap}px between one project's last card and the next project's heading`);
 });
+
+const singleFixture = `
+  import { SessionList } from "./src/components/SessionList";
+  const s = (key, name, extra = {}) => ({ key, session_key: key, name, agent: "claude", type: "chat", updated_at: "2026-11-28T12:00:00Z", ...extra });
+  const sessions = [
+    s("main-1", "agy cli 模型选择余量展示"),
+    s("orphan-child", "Bash", { parent_session_key: "missing-parent" }),
+    s("attached-child", "Russell", { parent_session_key: "main-1", pending: true }),
+    s("main-2", "接力继续未完成任务"),
+  ];
+  const noop = () => {};
+  function Fixture() {
+    const search = new URLSearchParams(location.search).get("search") === "1";
+    return <div className="remote-shell"><aside className="remote-side" style={{ width: 260, height: 640, overflow: "auto" }}>
+      <SessionList sessions={sessions} selectedKey="main-1" searchResultsMode={search} onSelect={noop} onSync={noop} onPin={noop} onRename={noop} onDelete={noop} />
+    </aside></div>;
+  }
+`;
+
+for (const search of [false, true]) test(`single-project SessionList never displays orphan or attached subagent sessions (search=${search})`, async t => {
+  const page = await mount(t, singleFixture, () => ({}), 420, `/?device=tablet&search=${search ? "1" : "0"}`, '<meta name="local-ai-agent-mode" content="standalone">');
+  await page.addStyleTag({ content: css });
+  await expect(page.getByText("agy cli 模型选择余量展示")).toBeVisible();
+  await expect(page.getByText("接力继续未完成任务")).toBeVisible();
+  await expect(page.getByText("Bash")).toHaveCount(0);
+  await expect(page.getByText("Russell")).toHaveCount(0);
+  await expect(page.locator(".workspace-session-row")).toHaveCount(2);
+});

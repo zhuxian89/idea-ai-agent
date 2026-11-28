@@ -81,6 +81,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidatio
 
     @objc private func useLocal() { pick(.local) }
     @objc private func useRelay() { pick(.relay) }
+    @objc private func showRelayNodes() { current?.showRelayNodes() }
     private func pick(_ mode: ConnectionMode) { select(mode, in: current ?? makeWindow(mode: mode)) }
     @objc private func reload() { current?.reloadPage() }
 
@@ -103,6 +104,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidatio
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(useLocal) { menuItem.state = current?.mode == .local ? .on : .off }
         if menuItem.action == #selector(useRelay) { menuItem.state = current?.mode == .relay ? .on : .off }
+        if menuItem.action == #selector(showRelayNodes) { return current?.mode == .relay }
         if menuItem.action == #selector(find) || menuItem.action == #selector(reload) { return current != nil }
         return true
     }
@@ -152,7 +154,8 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidatio
         item(view, "进入全屏", #selector(NSWindow.toggleFullScreen(_:)), "f", modifiers: [.command, .control])
         view.addItem(.separator())
         item(view, "本机后台", #selector(useLocal), "1", target: self, modifiers: [.command, .shift])
-        item(view, "Relay 节点", #selector(useRelay), "2", target: self, modifiers: [.command, .shift])
+        item(view, "远程 Relay", #selector(useRelay), "2", target: self, modifiers: [.command, .shift])
+        item(view, "切换 Relay 节点…", #selector(showRelayNodes), "", target: self)
 
         let window = submenu("窗口")
         item(window, "最小化", #selector(NSWindow.performMiniaturize(_:)), "m")

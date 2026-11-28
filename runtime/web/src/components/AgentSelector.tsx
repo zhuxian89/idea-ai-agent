@@ -14,6 +14,8 @@ import { AgentSetupGuide } from "./AgentSetupGuide";
 import { AgentSelectorRow } from "./AgentSelectorRow";
 import { AgentConnectionTest } from "./AgentConnectionTest";
 import { AgentModelRefresh } from "./AgentModelRefresh";
+import { AntigravityQuotaSection } from "./AntigravityQuotaSection";
+import { clearAntigravityQuotaCache, isAntigravityAgent } from "../services/antigravityQuota";
 import { agentDisplayName, agentSetupState, agentSetupStatusKey } from "../services/agentSetup";
 import { getAgentDefaults } from "../services/agentDefaults";
 
@@ -145,6 +147,7 @@ export function AgentSelector({
   const [effortSectionExpanded, setEffortSectionExpanded] = useState(false);
   const [serviceTierSectionExpanded, setServiceTierSectionExpanded] =
     useState(false);
+  const [quotaSectionExpanded, setQuotaSectionExpanded] = useState(false);
   const [testingAgent, setTestingAgent] = useState<AgentStatus | null>(null);
   const [menuBodyHeight, setMenuBodyHeight] = useState<number | null>(null);
   const [menuHorizontalOffset, setMenuHorizontalOffset] = useState(0);
@@ -236,6 +239,7 @@ export function AgentSelector({
         setModeSectionExpanded(false);
         setEffortSectionExpanded(false);
         setServiceTierSectionExpanded(false);
+        setQuotaSectionExpanded(false);
         setMenuBodyHeight(null);
       }
     };
@@ -356,6 +360,7 @@ export function AgentSelector({
           setModeSectionExpanded(false);
           setEffortSectionExpanded(false);
           setServiceTierSectionExpanded(false);
+          setQuotaSectionExpanded(false);
         }
         return;
       }
@@ -366,6 +371,7 @@ export function AgentSelector({
       setModeSectionExpanded(false);
       setEffortSectionExpanded(false);
       setServiceTierSectionExpanded(false);
+      setQuotaSectionExpanded(false);
     },
     [onAgentChange, closeOnSelect, agents, submenuAgent],
   );
@@ -408,6 +414,7 @@ export function AgentSelector({
     setModeSectionExpanded(false);
     setEffortSectionExpanded(false);
     setServiceTierSectionExpanded(false);
+    setQuotaSectionExpanded(false);
     const node = agentColumnRef.current;
     if (node) {
       setMenuBodyHeight(
@@ -500,6 +507,7 @@ export function AgentSelector({
               setModeSectionExpanded(false);
               setEffortSectionExpanded(false);
               setServiceTierSectionExpanded(false);
+              setQuotaSectionExpanded(false);
               setMenuBodyHeight(null);
             } else {
               setMenuHorizontalOffset(0);
@@ -509,6 +517,7 @@ export function AgentSelector({
               setModeSectionExpanded(false);
               setEffortSectionExpanded(false);
               setServiceTierSectionExpanded(false);
+              setQuotaSectionExpanded(false);
               setMenuBodyHeight(null);
             }
             return next;
@@ -695,8 +704,19 @@ export function AgentSelector({
             ) : submenuAgentStatus ? (
               <>
                 {onModelsRefresh || canProcessRestart ? <AgentModelRefresh key={submenuAgentStatus.name}
-                  agent={submenuAgentStatus.name} onRefresh={onModelsRefresh}
-                  onRestart={canProcessRestart ? onAgentProcessRestart : undefined} /> : null}
+                  agent={submenuAgentStatus.name}
+                  onRefresh={onModelsRefresh ? async (targetAgent) => {
+                    await onModelsRefresh(targetAgent);
+                    if (isAntigravityAgent(targetAgent)) {
+                      clearAntigravityQuotaCache(targetAgent);
+                    }
+                  } : undefined}
+                  onRestart={canProcessRestart ? async (targetAgent) => {
+                    await onAgentProcessRestart!(targetAgent);
+                    if (isAntigravityAgent(targetAgent)) {
+                      clearAntigravityQuotaCache(targetAgent);
+                    }
+                  } : undefined} /> : null}
                 <SectionHeader
                   title={t("agent.model")}
                   expanded={modelSectionExpanded}
@@ -921,6 +941,27 @@ export function AgentSelector({
                       </>
                     ) : null}
                   </>
+                ) : null}
+                {isAntigravityAgent(submenuAgentStatus.name) ? (
+                  <AntigravityQuotaSection
+                    agent={submenuAgentStatus.name}
+                    modelId={
+                      submenuAgentStatus.name === agent && model
+                        ? model
+                        : submenuSelectedModel?.id
+                    }
+                    modelName={submenuSelectedModel?.name || submenuSelectedModel?.id}
+                    expanded={quotaSectionExpanded}
+                    onToggle={() => setQuotaSectionExpanded((prev) => !prev)}
+                    topBorder={
+                      modelSectionExpanded ||
+                      submenuModels.length > 0 ||
+                      !!submenuSelectedModel?.id ||
+                      submenuModes.length > 0 ||
+                      submenuSupportsEffort ||
+                      submenuSupportsServiceTier
+                    }
+                  />
                 ) : null}
               </>
             ) : null}

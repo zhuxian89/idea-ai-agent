@@ -11,7 +11,6 @@ import {
   type CollabItemDecision,
   type CollabMemberSlot,
   type CollabMode,
-  type MeetingTopicMode,
   type CollabReviewItem,
   type CollabRun,
   type CollabRunDetail,
@@ -191,8 +190,6 @@ export function CollabShell({
   draftModeRef.current = draftMode;
   const [quickTemplates, setQuickTemplates] = useState<CollabTemplateWithAvailability[]>([]);
   const [meetingAuthor, setMeetingAuthor] = useState("");
-  const [meetingTopicMode, setMeetingTopicMode] = useState<MeetingTopicMode>("multi");
-  const [meetingRounds, setMeetingRounds] = useState(3);
   const [meetingTurn, setMeetingTurn] = useState<{ runId: string; turnId: string } | null>(null);
   const [meetingDecisions, setMeetingDecisions] = useState<Record<string, Record<string, MeetingDecision>>>({});
   const [linkedDetail, setLinkedDetail] = useState<CollabRunDetail | null>(null);
@@ -352,8 +349,6 @@ export function CollabShell({
       setDraftMembers(members);
       setDraftSkills([...(tpl?.skill_paths || [])]);
       setMeetingAuthor(tpl?.final_author_slot_id || members[0]?.slot_id || "");
-      setMeetingTopicMode(tpl?.topic_mode || "multi");
-      setMeetingRounds(tpl?.max_rounds || 3);
     },
     [draftMode],
   );
@@ -392,8 +387,6 @@ export function CollabShell({
     const members = defaultCollabMembers(agents, mode === "group");
     setDraftMembers(members);
     setMeetingAuthor(members[0].slot_id);
-    setMeetingTopicMode("multi");
-    setMeetingRounds(3);
     setDraftSkills([]);
   };
 
@@ -733,6 +726,8 @@ export function CollabShell({
     () => templates.find((t) => t.id === appliedTemplateId),
     [templates, appliedTemplateId],
   );
+  const meetingRounds = appliedTemplate?.max_rounds || 3;
+  const phoneMeetingDraft = remotePhone && draftMode === "group";
   const isTemplateModified = useMemo(() => {
     if (!appliedTemplate) return false;
     const normalizeSkills = (paths: string[]) =>
@@ -758,8 +753,8 @@ export function CollabShell({
       s: normalizeSkills(draftSkills),
     });
     return snapA !== snapB || (draftMode === "group" &&
-      (meetingTopicMode !== (appliedTemplate.topic_mode || "multi") || meetingAuthor !== appliedTemplate.final_author_slot_id || meetingRounds !== (appliedTemplate.max_rounds || 3)));
-  }, [appliedTemplate, draftMembers, draftSkills, skills, draftMode, meetingAuthor, meetingRounds, meetingTopicMode]);
+      meetingAuthor !== appliedTemplate.final_author_slot_id);
+  }, [appliedTemplate, draftMembers, draftSkills, skills, draftMode, meetingAuthor]);
 
   const slotChecks = useMemo(
     () => draftMembers.map((m) => ({ slot: m, ...checkLocalSlotAvailability(m, agents) })),
@@ -799,7 +794,7 @@ export function CollabShell({
           id: appliedTemplate.id,
           name: appliedTemplate.name,
           mode: draftMode,
-          ...(draftMode === "group" ? { final_author_slot_id: meetingAuthor, max_rounds: meetingRounds, topic_mode: meetingTopicMode } : {}),
+          ...(draftMode === "group" ? { final_author_slot_id: meetingAuthor, max_rounds: meetingRounds, topic_mode: "multi" } : {}),
           is_default: appliedTemplate.is_default,
           members: normalizedMembers,
           skill_paths: normalizedSkillPaths,
@@ -816,7 +811,7 @@ export function CollabShell({
       const saved = await collabService.saveTemplate({
         name: saveAsName.trim(),
         mode: draftMode,
-        ...(draftMode === "group" ? { final_author_slot_id: meetingAuthor, max_rounds: meetingRounds, topic_mode: meetingTopicMode } : {}),
+        ...(draftMode === "group" ? { final_author_slot_id: meetingAuthor, max_rounds: meetingRounds, topic_mode: "multi" } : {}),
         is_default: templates.length === 0,
         members: normalizedMembers,
         skill_paths: normalizedSkillPaths,
@@ -831,9 +826,7 @@ export function CollabShell({
     }
   };
 
-  const meetingSettingsValid = draftMode !== "group" || (meetingRounds >= 1 && meetingRounds <= 5);
-  const canStartRun = meetingSettingsValid &&
-    Boolean(rootId) &&
+  const canStartRun = Boolean(rootId) &&
     (Boolean(taskPrompt.trim()) || pendingAttachments.length > 0) &&
     !anySlotUnavailable &&
     !startingRun;
@@ -897,7 +890,7 @@ export function CollabShell({
       return;
     }
     const trimmedPrompt = taskPrompt.trim();
-    if ((!trimmedPrompt && pendingAttachments.length === 0) || anySlotUnavailable || startingRun || (draftMode === "group" && (meetingRounds < 1 || meetingRounds > 5))) {
+    if ((!trimmedPrompt && pendingAttachments.length === 0) || anySlotUnavailable || startingRun) {
       return;
     }
     setStartingRun(true);
@@ -927,7 +920,7 @@ export function CollabShell({
         normalizeSlotForSubmission(slot, agents),
       );
       const created = await collabService.startQuickRun({
-        ...(draftMode === "group" ? { mode: draftMode, final_author_slot_id: meetingAuthor, max_rounds: meetingRounds, topic_mode: meetingTopicMode } : {}),
+        ...(draftMode === "group" ? { mode: draftMode, final_author_slot_id: meetingAuthor, max_rounds: meetingRounds, topic_mode: "multi" } : {}),
         root_id: targetRootId,
         task_prompt: finalTaskPrompt,
         template_id: appliedTemplate?.id || "",
@@ -1445,10 +1438,25 @@ export function CollabShell({
   // 用 run.round 会把上一轮的草稿套到新一轮的条目上。
   const meetingDraftRound = meetingDetail?.meeting?.rounds.at(-1)?.number ?? meetingDetail?.run.round;
   const meetingDraftKey = meetingDetail ? JSON.stringify([meetingDetail.run.root_id, meetingDetail.run.id, meetingDraftRound]) : "";
+  const startButton = (
+    <button
+      type="button"
+      className="collab-btn-primary"
+      disabled={!canStartRun}
+      onClick={() => void handleStartRun()}
+    >
+      {startingRun
+        ? uploadProgress
+          ? "正在上传附件..."
+          : "正在启动..."
+        : draftMode === "group" ? "开始会议" : "开始一写一审"}
+    </button>
+  );
+
   const groupView = meetingDetail?.meeting && selectedRun && (
     <MeetingPane
       key={selectedRun.id} run={meetingDetail.run} meeting={meetingDetail.meeting} docs={meetingDetail.docs || []}
-      agents={agents} quickTemplates={quickTemplates} busy={actionBusy} compact={!!linkedRunId}
+      agents={agents} quickTemplates={quickTemplates} busy={actionBusy} compact={!!linkedRunId} remotePhone={remotePhone}
       selectedTurnId={focusedMeetingTurn?.id} actionsHost={meetingActionsHost}
       choices={meetingDecisions[meetingDraftKey] || {}}
       onChoice={(choice) => setMeetingDecisions((old) => ({
@@ -1794,7 +1802,7 @@ export function CollabShell({
           {!activeRunId ? (
             /* Clean New Quick Run View */
             <div className="collab-cards-scroll">
-              <div className="collab-setup-wrap">
+              <div className="collab-setup-wrap" data-phone-meeting={phoneMeetingDraft || undefined}>
                 <div className="meeting-mode-switch" aria-label="协作模式">
                   <button type="button" className="collab-btn-secondary" aria-pressed={draftMode === "quick"}
                     onClick={() => switchDraftMode("quick")}>快速模式</button>
@@ -1802,7 +1810,7 @@ export function CollabShell({
                     onClick={() => switchDraftMode("group")}>开大会</button>
                 </div>
                 {readyMode !== draftMode ? <div role="status" className="meeting-muted">正在读取全局模板…</div> : <>
-                <div
+                <div className="collab-template-row"
                   style={{
                     display: "flex",
                     alignItems: "center",
@@ -1852,9 +1860,8 @@ export function CollabShell({
                 {/* Member Slots Reusing Native AgentSelector */}
                 {draftMode === "group" ? (
                   <MeetingMemberSettings
-                    agents={agents} members={draftMembers} author={meetingAuthor} rounds={meetingRounds}
-                    topicMode={meetingTopicMode} onTopicMode={setMeetingTopicMode}
-                    onMembers={setDraftMembers} onAuthor={setMeetingAuthor} onRounds={setMeetingRounds}
+                    agents={agents} members={draftMembers} author={meetingAuthor} compact={remotePhone} key={appliedTemplateId}
+                    onMembers={setDraftMembers} onAuthor={setMeetingAuthor}
                     unavailable={Object.fromEntries(slotChecks.map(({ slot, reason }) => [slot.slot_id, reason]))}
                   />
                 ) : <div className="collab-slot-row">
@@ -1998,7 +2005,7 @@ export function CollabShell({
                   </div>
                 ) : null}
 
-                {/* Task Input */}
+                {phoneMeetingDraft && <label className="meeting-topic-label" htmlFor="collab-draft-topic">会议议题</label>}
                 <div
                   className={`collab-task-box ${isDragOverTask ? "drag-over" : ""}`}
                   onDragOver={handleTaskDragOver}
@@ -2006,6 +2013,8 @@ export function CollabShell({
                   onDrop={handleTaskDrop}
                 >
                   <textarea
+                    id="collab-draft-topic"
+                    enterKeyHint={remotePhone ? "enter" : undefined}
                     className="collab-task-textarea"
                     value={taskPrompt}
                     readOnly={startingRun}
@@ -2016,10 +2025,11 @@ export function CollabShell({
                       }
                     }}
                     onPaste={handleTaskPaste}
-                    placeholder={draftMode === "group" ? "输入会议议题，可附加文件或图片" :
+                    placeholder={phoneMeetingDraft ? "这次想讨论什么？" : draftMode === "group" ? "输入会议议题，可附加文件或图片" :
+                      remotePhone ? "输入任务，可附加文件或图片" :
                       "直接输入具体开发或重构任务，支持添加附件/图片或粘贴截图（Cmd/Ctrl + Enter 立即开始一写一审）..."}
                     onKeyDown={(e) => {
-                      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                      if (!remotePhone && (e.metaKey || e.ctrlKey) && e.key === "Enter") {
                         e.preventDefault();
                         void handleStartRun();
                       }
@@ -2128,28 +2138,18 @@ export function CollabShell({
                           event.currentTarget.value = "";
                         }}
                       />
-                      <span className="collab-task-hint">
+                      {(!phoneMeetingDraft || !rootId || anySlotUnavailable) && <span className="collab-task-hint">
                         {!rootId
                           ? "请先在上方选择项目"
                           : anySlotUnavailable
                             ? "请先为标红槽位选择当前可用的模型"
                             : "支持附件、图片与截图粘贴 · 阶段间以 .mindfs/runs/ 文档交接"}
-                      </span>
+                      </span>}
                     </div>
-                    <button
-                      type="button"
-                      className="collab-btn-primary"
-                      disabled={!canStartRun}
-                      onClick={() => void handleStartRun()}
-                    >
-                      {startingRun
-                        ? uploadProgress
-                          ? "正在上传附件..."
-                          : "正在启动..."
-                        : draftMode === "group" ? "开始会议" : "开始一写一审"}
-                    </button>
+                    {!phoneMeetingDraft && startButton}
                   </div>
                 </div>
+                {phoneMeetingDraft && startButton}
                 </>}
               </div>
             </div>
@@ -2704,6 +2704,7 @@ export function CollabShell({
       {/* Global Template Manager Modal：快速模式 / 开大会两个标签放在同一个弹窗里 */}
       {templateModalOpen ? (
         <CollabTemplateModal
+          compact={remotePhone}
           initialMode={draftMode}
           skills={skills}
           agents={agents}

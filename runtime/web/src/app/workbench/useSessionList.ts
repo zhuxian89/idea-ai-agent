@@ -196,6 +196,7 @@ export function useSessionList({ workbenchLayoutApi, currentRootApi, sessionSele
         const payload = await sessionService.fetchSessions(rootID, {
           beforeTime: options?.beforeTime,
           afterTime: options?.afterTime,
+          topLevel: true,
         });
         const next = [...payload.items, ...payload.pinnedItems]
           .map((item) => toSessionItem(rootID, item))
@@ -523,6 +524,7 @@ export function useSessionList({ workbenchLayoutApi, currentRootApi, sessionSele
     try {
       const payload = await sessionService.fetchSessions(rootID, {
         beforeTime: oldest,
+        topLevel: true,
       });
       const next = [...payload.items, ...payload.pinnedItems]
         .map((item) => toSessionItem(rootID, item))

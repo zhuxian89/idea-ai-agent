@@ -848,8 +848,7 @@
 }
 .meeting-mentions button:hover, .meeting-mentions button:focus-visible { background: var(--cb-accent-soft); }
 .meeting-settings label { display: flex; align-items: center; gap: 5px; min-width: 0; }
-.meeting-settings input { width: 60px; }
-.meeting-pane select, .meeting-settings select, .meeting-settings input {
+.meeting-pane select, .meeting-settings select {
   min-width: 0;
   max-width: 100%;
   color: var(--cb-text);
@@ -1219,7 +1218,6 @@ html[data-remote-ui="1"][data-device="phone"] .meeting-pane .meeting-citation {
 }
 html[data-remote-ui="1"][data-device="phone"] .meeting-permission select,
 html[data-remote-ui="1"][data-device="phone"] .meeting-settings select,
-html[data-remote-ui="1"][data-device="phone"] .meeting-settings input,
 html[data-remote-ui="1"][data-device="phone"] .meeting-pane select {
   min-height: var(--rp-touch-minor, 36px);
   padding: var(--rp-s1, 4px) var(--rp-s2, 8px);
@@ -1231,9 +1229,6 @@ html[data-remote-ui="1"][data-device="phone"] .meeting-permission .idea-permissi
   border-radius: var(--rp-r-ctl, 8px);
   font-size: var(--rp-fs-13, 13px);
 }
-html[data-remote-ui="1"][data-device="phone"] .meeting-settings input {
-  width: 72px;
-}
 html[data-remote-ui="1"][data-device="phone"] .meeting-pane .meeting-composer {
   padding: var(--rp-s2, 8px) var(--rp-s3, 12px);
   border-radius: var(--rp-r-row, 12px);
@@ -1243,10 +1238,12 @@ html[data-remote-ui="1"][data-device="phone"] .meeting-pane .meeting-plan-reason
   font-size: var(--rp-fs-16, 16px);
 }
 html[data-remote-ui="1"][data-device="phone"] .meeting-mode-switch {
+  padding: 2px;
   border-radius: var(--rp-r-ctl, 8px);
 }
-html[data-remote-ui="1"][data-device="phone"] .meeting-mode-switch button {
-  min-height: var(--rp-touch-minor, 36px);
+html[data-remote-ui="1"][data-device="phone"] .collab-shell[data-narrow="1"] .meeting-mode-switch .collab-btn-secondary {
+  min-height: 30px;
+  padding: 2px 12px;
   border-radius: 6px;
   font-size: var(--rp-fs-13, 13px);
 }
@@ -1292,4 +1289,45 @@ html[data-remote-ui="1"][data-device="phone"] .meeting-decision-modal .decision-
 html[data-remote-ui="1"][data-device="phone"] .meeting-decision-modal .decision-footer {
   gap: var(--rp-s2, 8px);
   padding: var(--rp-s3, 12px) var(--rp-s4, 16px) calc(var(--rp-s3, 12px) + var(--cb-safe-bottom));
+}
+
+/* Phone meeting setup */
+.meeting-member-picker { display: grid; gap: 6px; min-width: 0; }
+.meeting-picker-heading, .meeting-picker-row, .meeting-picker-person, .meeting-member-actions {
+  display: flex;
+  align-items: center;
+}
+.meeting-picker-heading { justify-content: space-between; }
+.meeting-picker-heading h3, .meeting-topic-label { margin: 0; font-size: 16px; font-weight: 600; }
+.meeting-picker-list { background: var(--cb-surface); border: 1px solid var(--cb-card-border); border-radius: 12px; }
+.meeting-picker-item + .meeting-picker-item { border-top: 1px solid var(--cb-card-border); }
+.meeting-picker-row { min-height: 48px; padding: 0 8px; gap: 4px; }
+.meeting-picker-row .collab-quiet-link, .meeting-picker-heading .collab-quiet-link { min-height: 36px; }
+.meeting-picker-person {
+  min-width: 0;
+  flex: 1;
+  min-height: 46px;
+  gap: 8px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--cb-text);
+  font: inherit;
+  cursor: pointer;
+}
+.meeting-picker-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meeting-member-picker small { color: var(--cb-text-sec); font-size: 12px; }
+.meeting-picker-author { margin-left: auto; flex: none; border-radius: 4px; padding: 1px 6px; color: var(--cb-accent); background: var(--cb-accent-soft); font-size: 12px; }
+.meeting-picker-item .meeting-error { padding: 0 12px 6px; }
+.meeting-member-dialog .collab-modal-body { display: grid; gap: 12px; }
+.meeting-member-actions { justify-content: flex-end; gap: 8px; padding: 12px 16px; }
+.meeting-member-actions .collab-quiet-link { margin-right: auto; }
+.collab-setup-wrap[data-phone-meeting] .collab-template-row > div { min-width: 0; flex: 1; }
+.collab-setup-wrap[data-phone-meeting] .collab-template-row > div > span { flex: none; white-space: nowrap; }
+.collab-setup-wrap[data-phone-meeting] .collab-template-row select { min-width: 0; flex: 1; }
+.collab-setup-wrap[data-phone-meeting] .collab-template-row .collab-ghost-btn { padding-inline: 4px; }
+.collab-setup-wrap[data-phone-meeting] .collab-task-textarea { min-height: clamp(108px, 18dvh, 175px); }
+html[data-remote-ui="1"][data-device="phone"] .collab-shell .collab-setup-wrap[data-phone-meeting] > .collab-btn-primary {
+  width: 100%;
+  min-height: 44px;
 }

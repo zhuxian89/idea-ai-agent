@@ -85,7 +85,7 @@ async function bundleFixture() {
             chat={<div data-testid="chat-view">chat body</div>}
             history={<div data-testid="history-view">history body</div>}
             settings={<div data-testid="settings-view"><IdeaAgentSettings agents={[{ name:"codex", installed:true, available:true, version:"1.0.0", update_check_supported:true, update_commands:["update codex"] }]} busy={false} projectReady={true} notice="" probingAgent="" error="" onProbe={() => {}} onRun={(agent, action) => events.push(action + ":" + agent.name)} /></div>}
-            footer={<ActionBar compactWorkbench status="connected" currentRootId="demo" currentSession={{ key: sessionKey, name: "fixture", type: "chat", agent: "codex" }} onSendMessage={async (message) => events.push("send:" + message)} />}
+            footer={<ActionBar compactWorkbench remoteDevice={new URLSearchParams(location.search).get("device") === "phone" ? "phone" : undefined} status="connected" currentRootId="demo" currentSession={{ key: sessionKey, name: "fixture", type: "chat", agent: "codex" }} onSendMessage={async (message) => events.push("send:" + message)} />}
             drawer={null}
           />;
         }
@@ -219,6 +219,19 @@ test("IDE chrome workbench keeps one AI Agent title and serves native commands",
     await input.dispatchEvent("compositionend", { data: "中文输入" });
     await input.press("Enter");
     await expect.poll(() => events(page)).toEqual(["send:first line\nsecond line", "send:中文输入"]);
+  });
+
+  await t.test("phone Return inserts a line and the send button submits both lines once", async () => {
+    const page = await openFixture(browser, bundle, t, "?device=phone", true, 390);
+    const input = page.locator('[contenteditable="true"]');
+    await expect(input).toHaveAttribute("enterkeyhint", "enter");
+    await input.fill("第一行");
+    await input.press("Enter");
+    await page.keyboard.insertText("第二行");
+    assert.deepEqual(await events(page), []);
+    await page.locator('[data-onboarding="send-action"]').click();
+    await expect.poll(() => events(page)).toEqual(["send:第一行\n第二行"]);
+    await expect(input).toHaveText("");
   });
 
   await t.test("native commands open and return from history and settings", async () => {

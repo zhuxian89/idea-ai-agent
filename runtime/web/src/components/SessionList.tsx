@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { buildSessionRows, type SessionRow } from "./sessionHierarchy";
+import { buildSessionRows, isChildSessionsVisible, type SessionRow } from "./sessionHierarchy";
 import "./workspaceSidebar.css";
 
 import { useI18n } from "../i18n";
@@ -52,7 +52,9 @@ export function SessionList({
   const [loadingChildren, setLoadingChildren] = useState<Record<string, boolean>>({});
   const [childrenHasMore, setChildrenHasMore] = useState<Record<string, boolean>>({});
   const visibleSessions = useMemo(() => searchResultsMode
-    ? sessions.map((session): SessionRow => ({ type: "session", session, depth: 0 }))
+    ? sessions
+        .filter((session) => isChildSessionsVisible() || !String(session.parent_session_key || "").trim())
+        .map((session): SessionRow => ({ type: "session", session, depth: 0 }))
     : buildSessionRows(sessions, selectedKey || "", collapsedRunning, expandedChildren, childrenHasMore, session => session.key),
   [sessions, selectedKey, searchResultsMode, collapsedRunning, expandedChildren, childrenHasMore]);
   const selectedParentKey = useMemo(() => {

@@ -27,10 +27,10 @@ final class MacDownloads: NSObject, WKDownloadDelegate {
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
                   suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
         // A download link sent a stale cookie. Drop the refusal page and fetch the file again after the session is renewed.
-        if let owner, let url = owner.rejectedURL(response) {
+        if let page = download.webView?.navigationDelegate as? MacModePage, let url = page.rejectedURL(response) {
             active.removeValue(forKey: ObjectIdentifier(download))
             completionHandler(nil)
-            owner.recoverLocalSession(failedURL: download.originalRequest?.url ?? url)
+            page.recoverSession(failedURL: download.originalRequest?.url ?? url)
             return
         }
         do {

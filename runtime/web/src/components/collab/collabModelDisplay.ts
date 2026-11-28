@@ -139,6 +139,7 @@ export function resolveEffectiveSlotEffort(
 export function collabPermissionLabel(slot: CollabMemberSlot, meeting = false, agents: AgentStatus[] = []): string {
   if (meeting ? !slot.permission_mode : slot.role === "reviewer") return "严格只读";
   if (slot.permission_mode === "read-only") return "只读";
+  if (meeting && slot.agent === "claude" && slot.permission_mode === "bypassPermissions") return "跳过权限确认";
   if (slot.agent === "codex" && slot.permission_mode === "full-access") return "全权限";
   if (slot.agent === "codex" && slot.permission_mode === "default") return "工作区写入";
   const mode = slot.permission_mode;

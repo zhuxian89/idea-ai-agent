@@ -74,6 +74,7 @@ test("开大会群聊与附件点名、多议题逐项裁决并实现、单议�
   let quick;
   let revision = 12;
   const submitted = [];
+  const starts = [];
   const failedPlans = [];
   let planGate = null;
   let planFailure = "";
@@ -85,8 +86,11 @@ test("开大会群聊与附件点名、多议题逐项裁决并实现、单议�
     detail.run.updated_at = at(revision++);
     emit("collab.run.updated", { root_id: rootId, run: detail.run, waiting_count: Number(detail.run.status === "waiting_user") });
   };
+  const skills = Array.from({ length: 8 }, (_, i) => ({
+    name: `skill-${i}`, path: `skills/skill-${i}/SKILL.md`, source: "project",
+  }));
   let groupTemplate = {
-    id: "group-template", name: "会议模板", mode: "group", is_default: false, max_rounds: 2,
+    id: "group-template", name: "御三家", skill_paths: skills.map((skill) => skill.path), mode: "group", topic_mode: "single", is_default: false, max_rounds: 2,
     final_author_slot_id: "member-2", all_available: true, availability: [],
     members: [members[0], { ...members[1], permission_mode: "agent-default" }],
   };
@@ -115,13 +119,14 @@ test("开大会群聊与附件点名、多议题逐项裁决并实现、单议�
       return json(groupTemplate);
     }
     if (pathname === "/api/collab/templates") {
-      return json({ items: [url.searchParams.get("mode") === "group" ? groupTemplate : quickTemplate], skills: [] });
+      return json({ items: [url.searchParams.get("mode") === "group" ? groupTemplate : quickTemplate], skills });
     }
     if (pathname === "/api/collab/runs" && request.method() === "POST") {
       const body = request.postDataJSON();
       assert.equal(body.mode, "group");
+      assert.equal(body.topic_mode, "multi");
       assert.equal(body.max_rounds, 2);
-      assert.equal(body.final_author_slot_id, "member-2");
+      starts.push(body);
       assert.equal(body.members[0].permission_mode || "", "");
       assert.equal(body.members[1].permission_mode, "agent-default");
       detail = {
@@ -266,6 +271,82 @@ test("开大会群聊与附件点名、多议题逐项裁决并实现、单议�
       body.toString().replace("</head>", '<meta name="local-ai-agent-mode" content="standalone"></head>') : body });
   });
 
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("https://meeting.test/?device=phone");
+  const chatInput = page.locator('[contenteditable="true"]').first();
+  await expect(chatInput).toHaveAttribute("enterkeyhint", "enter");
+  await chatInput.fill("第一行");
+  await chatInput.press("Enter");
+  await page.keyboard.insertText("第二行");
+  assert.match(await chatInput.innerText(), /第一行\n+第二行/);
+  await page.locator(".remote-phone-chat-header .collab-entry-btn").click();
+  await page.getByRole("button", { name: "开大会", exact: true }).click();
+  const picker = page.getByRole("region", { name: "参会成员" });
+  const leads = picker.locator(".meeting-picker-person");
+  await expect(leads).toHaveCount(2);
+  const templateRow = page.locator(".collab-template-row");
+  const templateLabel = templateRow.getByText("模板", { exact: true });
+  const skillButton = templateRow.getByRole("button", { name: /附加规范 Skill \(8\)/ });
+  await expect(skillButton).toBeVisible();
+  for (const width of [430, 375, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const labelLines = await templateLabel.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getClientRects().length;
+    });
+    assert.equal(labelLines, 1, `模板 label wrapped at ${width}px`);
+    const selectBox = await templateRow.locator("select").boundingBox();
+    const skillBox = await skillButton.boundingBox();
+    assert.ok(skillBox.x >= selectBox.x + selectBox.width && skillBox.x + skillBox.width <= width);
+    assert.ok(skillBox.y < selectBox.y + selectBox.height && selectBox.y < skillBox.y + skillBox.height);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok((await page.locator(".meeting-mode-switch").boundingBox()).height <= 36);
+  assert.ok((await page.getByRole("button", { name: "开始会议", exact: true }).boundingBox()).height >= 44);
+  await leads.first().click();
+  await expect(leads.first()).toHaveAttribute("aria-pressed", "true");
+  await leads.last().click();
+  await expect(leads.last()).toHaveAttribute("aria-pressed", "true");
+  await picker.getByRole("button", { name: /添加成员/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).click();
+  await expect(leads).toHaveCount(2);
+  await picker.getByRole("button", { name: /添加成员/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "确定" }).click();
+  await expect(leads).toHaveCount(3);
+  await leads.last().click();
+  await picker.getByRole("button", { name: "编辑成员3" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "移除成员" }).click();
+  await expect(leads.first()).toHaveAttribute("aria-pressed", "true");
+  const agenda = page.getByRole("textbox", { name: "会议议题" });
+  await agenda.fill("第一项");
+  await agenda.press("Enter");
+  await page.keyboard.insertText("第二项");
+  await expect(agenda).toHaveValue("第一项\n第二项");
+  assert.equal(detail, undefined);
+  await expect(page.getByLabel("轮次上限")).toHaveCount(0);
+  await expect(page.getByLabel("讨论方式")).toHaveCount(0);
+  await picker.getByRole("button", { name: "编辑成员2" }).click();
+  const memberEditor = page.getByRole("dialog", { name: "编辑成员" });
+  await memberEditor.getByLabel("成员2权限").selectOption("");
+  await memberEditor.getByRole("button", { name: "取消", exact: true }).click();
+  await picker.getByRole("button", { name: "编辑成员2" }).click();
+  await expect(memberEditor.getByLabel("成员2权限")).toHaveValue("agent-default");
+  await memberEditor.getByRole("button", { name: "确定" }).click();
+  if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, "phone-meeting-setup.png") });
+  await page.getByRole("button", { name: "开始会议", exact: true }).click();
+  const supplement = page.getByRole("textbox", { name: "会议补充" });
+  await expect(supplement).toBeVisible();
+  assert.equal(starts.length, 1);
+  assert.equal(starts[0].final_author_slot_id, "member-1");
+  assert.equal(starts[0].task_prompt, "第一项\n第二项");
+  await supplement.fill("补充");
+  await supplement.press("Enter");
+  await page.keyboard.insertText("第二行");
+  await expect(supplement).toHaveValue("补充\n第二行");
+  assert.equal(submitted.length, 0);
+  detail = undefined;
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("https://meeting.test/");
   await page.locator(".remote-topbar .collab-entry-btn:visible").first().click();
   await page.getByRole("button", { name: "开大会", exact: true }).click();
@@ -286,7 +367,7 @@ test("开大会群聊与附件点名、多议题逐项裁决并实现、单议�
   // 编辑中不能切标签，避免丢掉没保存的内容。
   await page.locator(".collab-modal").getByRole("button", { name: "编辑" }).first().click();
   await expect(modalTabs.getByRole("tab", { name: "快速模式" })).toBeDisabled();
-  await page.locator(".collab-modal").getByRole("button", { name: "取消" }).click();
+  await page.locator(".collab-modal").getByRole("button", { name: "取消", exact: true }).click();
   await expect(modalTabs.getByRole("tab", { name: "快速模式" })).toBeEnabled();
   // 在另一个标签里点「应用」：发起页切到该模式并套用选中的这份模板。
   await modalTabs.getByRole("tab", { name: "快速模式" }).click();
@@ -298,14 +379,15 @@ test("开大会群聊与附件点名、多议题逐项裁决并实现、单议�
   await page.getByRole("button", { name: "管理全局模板" }).click();
   await page.locator(".collab-modal-head button").first().click();
   await expect(page.getByLabel("主笔")).toHaveValue("member-2");
-  await expect(page.getByLabel("轮次上限")).toHaveValue("2");
-  await expect(page.getByLabel("讨论方式")).toHaveValue("multi");
+  await expect(page.getByLabel("轮次上限")).toHaveCount(0);
+  await expect(page.getByLabel("讨论方式")).toHaveCount(0);
   await expect(page.getByLabel("成员1权限")).toHaveValue("");
   await page.getByLabel("成员2权限").selectOption("agent-default");
   await page.getByPlaceholder("输入会议议题", { exact: false }).fill("如何升级已有数据");
   await page.getByRole("button", { name: "开始会议", exact: true }).click();
   await expect(page.getByLabel("会议流程")).toBeVisible();
   assert.equal(detail.run.snapshot.topic_mode, "multi");
+  assert.equal(detail.run.snapshot.final_author_slot_id, "member-2");
 
   const first = detail.meeting.rounds[0].turns[0];
   const message = page.locator("#meeting-m-01-001");
@@ -463,7 +545,8 @@ test("开大会群聊与附件点名、多议题逐项裁决并实现、单议�
   await expect(page.locator(".collab-card")).toHaveCount(5);
   await page.getByRole("button", { name: "运行列表" }).click();
   await expect(page.locator(".collab-run-item")).toHaveCount(1);
-  await expect(page.getByText("大会 → 快速")).toBeVisible();
+  await expect(page.locator(".collab-run-item .collab-run-kind")).toHaveAttribute("data-kind", "both");
+  await expect(page.locator(".collab-run-item .collab-run-kind")).toHaveAttribute("aria-label", "大会 → 快速");
   assert.deepEqual(submitted.map(({ action }) => action), ["retry_turn", "message", "next", "plan", "revise_plan", "implement"]);
 
   detail = quick = undefined;
@@ -475,17 +558,20 @@ test("开大会群聊与附件点名、多议题逐项裁决并实现、单议�
   await page.getByRole("button", { name: "管理全局模板" }).click();
   const templateEditor = page.locator(".collab-modal");
   await templateEditor.getByRole("button", { name: "编辑", exact: true }).click();
-  await templateEditor.getByLabel("讨论方式").selectOption("single");
+  await expect(templateEditor.getByLabel("讨论方式")).toHaveCount(0);
   await templateEditor.getByRole("button", { name: "保存模板", exact: true }).click();
   await expect(templateEditor.getByRole("button", { name: "保存模板", exact: true })).toHaveCount(0);
-  assert.equal(groupTemplate.topic_mode, "single");
+  assert.equal(groupTemplate.topic_mode, "multi");
   await templateEditor.getByRole("button", { name: "应用", exact: true }).click();
-  await expect(page.getByLabel("讨论方式")).toHaveValue("single");
+  await expect(page.getByLabel("讨论方式")).toHaveCount(0);
   const topic = "为什么会重复发送消息？";
   await page.getByPlaceholder("输入会议议题", { exact: false }).fill(topic);
   await page.getByRole("button", { name: "开始会议", exact: true }).click();
+  await expect(page.getByLabel("当前轮次")).toContainText("多议题");
+  // 模拟重新打开已存的单议题会议，保留历史裁决路径。
+  detail.run.snapshot.topic_mode = "single";
+  update();
   await expect(page.getByLabel("当前轮次")).toContainText("单议题");
-  assert.equal(detail.run.snapshot.topic_mode, "single");
   finishRound(detail);
   const round = detail.meeting.rounds[0];
   const candidates = round.turns.map((turn, i) => ({
@@ -541,7 +627,7 @@ test("开大会群聊与附件点名、多议题逐项裁决并实现、单议�
   await page.goto("https://meeting.test/");
   await page.locator(".remote-topbar .collab-entry-btn:visible").first().click();
   await page.getByRole("button", { name: "开大会", exact: true }).click();
-  await page.getByLabel("讨论方式").selectOption("multi");
+  await expect(page.getByLabel("讨论方式")).toHaveCount(0);
   await page.getByPlaceholder("输入会议议题", { exact: false }).fill("多条目折叠与一键否决验证");
   await page.getByRole("button", { name: "开始会议", exact: true }).click();
   finishRound(detail);

@@ -95,10 +95,80 @@ html[data-remote-ui][data-theme="moss"] {
   font-size: 12.5px;
   min-width: 0;
 }
-.remote-topbar-left { justify-self: start; display: flex; align-items: center; min-width: 0; }
+.remote-topbar-left { justify-self: start; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .remote-topbar-center { justify-self: center; display: flex; align-items: center; min-width: 0; }
 .remote-topbar-right { justify-self: end; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .remote-topbar-gap { width: 32px; flex: none; }
+.remote-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--rd-edge);
+  background: color-mix(in srgb, var(--rd-surface) 45%, var(--rd-frame));
+  box-sizing: border-box;
+  flex: none;
+}
+.remote-topbar .remote-mode-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.remote-topbar .remote-mode-switch-btn svg {
+  color: currentColor;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+.remote-topbar .remote-mode-switch-btn:hover {
+  border: 0;
+  background: var(--menu-active-bg);
+  color: var(--text-primary);
+  box-shadow: none;
+}
+.remote-topbar .remote-mode-switch-btn:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: -1px;
+}
+.remote-topbar .remote-mode-switch-btn[aria-pressed="true"] {
+  background: var(--rd-surface);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+  cursor: default;
+}
+html[data-remote-ui][data-theme="dark"] .remote-topbar .remote-mode-switch-btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--rd-surface) 78%, #334155);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+@media (prefers-color-scheme: dark) {
+  html[data-remote-ui]:not([data-theme]) .remote-topbar .remote-mode-switch-btn[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--rd-surface) 78%, #334155);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  }
+}
+.remote-topbar .remote-mode-switch-btn .collab-entry-badge {
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 15px;
+}
 .remote-topbar-action {
   display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px;
   border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary);

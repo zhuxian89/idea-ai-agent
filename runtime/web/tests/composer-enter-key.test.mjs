@@ -12,10 +12,10 @@ const compiled = ts.transpileModule(`${source.slice(start, end)}\nexports.handle
   compilerOptions: { module: ts.ModuleKind.CommonJS },
 }).outputText;
 
-function composer({ composing = false, candidates = [], activeCandidateIndex = 0, mode = "chat" } = {}) {
+function composer({ remotePhone = false, composing = false, candidates = [], activeCandidateIndex = 0, mode = "chat" } = {}) {
   const state = { sent: 0, applied: [] };
   const sandbox = {
-    exports: {}, candidates, activeCandidateIndex, mode,
+    exports: {}, remotePhone, candidates, activeCandidateIndex, mode,
     useCallback: (fn) => fn,
     isCompositionActive: () => composing,
     applyCandidate: (candidate) => state.applied.push(candidate),
@@ -38,7 +38,7 @@ function composer({ composing = false, candidates = [], activeCandidateIndex = 0
   };
 }
 
-test("plain Enter always sends in chat and command modes", () => {
+test("desktop Enter sends in chat and command modes", () => {
   for (const mode of ["chat", "command"]) {
     const { state, pressEnter } = composer({ mode });
     const { event, handled } = pressEnter();
@@ -75,7 +75,12 @@ test("Enter still accepts a visible completion candidate before sending", () => 
   assert.equal(state.sent, 0);
 });
 
-test("composer has no time-based or mobile Enter gate", () => {
-  const handler = source.slice(start, end);
-  assert.doesNotMatch(handler, /compositionGuardUntilRef|mobileEnterKeySends|isMobile/);
+test("phone Return stays available for a newline in chat and command modes", () => {
+  for (const mode of ["chat", "command"]) {
+    const { state, pressEnter } = composer({ remotePhone: true, mode, candidates: [{ id: "one" }] });
+    const { event, handled } = pressEnter();
+    assert.equal(handled, false);
+    assert.equal(event.prevented, false);
+    assert.deepEqual(state, { sent: 0, applied: [] });
+  }
 });

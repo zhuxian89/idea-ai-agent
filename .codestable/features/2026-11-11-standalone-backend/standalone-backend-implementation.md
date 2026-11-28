@@ -18,6 +18,20 @@ Chromium 回归在节点路由验证了版本文本、二维码内容和关闭�
 
 [macOS 0.1.41 测试版](https://github.com/zhuxian89/idea-ai-agent/releases/tag/standalone-v0.1.41)从 `e9890f8` 的干净克隆构建，两架构均为 `vcs.modified=false`。核对了两个压缩包与自解压安装器的摘要、架构、安装脚本、网页资源和内嵌归档。ARM64 最终包在临时 HOME 新装并绑定隔离 Relay，验证了节点页版本、二维码内容、网页 JS/CSS 的实际 HTTP 200、同包升级及升级失败后恢复原端口。首轮隔离浏览器启动未找到临时 HOME 下的 Chromium，指定现有 Chromium 缓存路径后通过。8 个公开附件均匿名下载并逐字节核对，公开固定入口显式安装 0.1.41，检查了本机 HTML 版本和 JS/CSS 并注销临时服务。默认安装仍为 0.1.39，0.1.41 预发布只含 macOS 附件。证据在 `build/reports/release41-macos/`。
 
+## 手机开会页与回车换行（2026-11-28）
+
+- 手机发起页和模板编辑页用紧凑成员行标记主笔，支持添加、编辑、移除。发起页的最后一项是会议议题，下方为开始按钮。
+- 发起页与模板编辑页移除讨论方式、轮次上限选择器。网页发起会议显式使用 `multi`，保留模板已有轮次上限及历史 `single` 会议的裁决流程。
+- 手机单聊与协作阶段共用的输入栏、会议议题与补充输入框均支持回车换行。桌面快捷键沿用原设置。
+- 验证通过：TypeScript 类型检查、Vite 生产构建、50 项前端回归、隔离配置下的 Go 协作模块测试。WebKit iPhone 模拟验证了回车保留两行草稿、点选与移除主笔、编辑成员权限、新建会议、会议补充换行；浏览器回归核对了显式发送只提交一次、旧单议题模板新开会议以 multi 提交，以及历史单议题会议裁决。[日志与截图](../../../build/reports/meeting-mobile-setup/)
+- 本机测试包 `0.1.69-local.8`（macOS arm64）已构建。前端从当前工作区重新通过类型检查并生产构建，Go 后台与安装脚本从干净的 `c7c3f53` 检出打包。6 个附件静态门禁和 4 项临时 HOME 安装检查通过。Kanban 全量、旧库迁移竞态及协作模块测试通过。升级预检确认当前版本 `0.1.69-local.7`、10 个项目、Relay 已绑定并连接。15:16 完成本机升级，305 个网页资源按 HTTP 核对，10 个项目可读、Relay 已绑定并连接。手机截图中模板标签在有 Skill 按钮时换成两行，正在验证修正。[本机升级记录](../../../build/reports/standalone-0.1.69-local.8-live-upgrade/)
+
+## 手机开会页模板标签换行（2026-11-28）
+
+- iPhone 截图中「模板」换成两行。用御三家模板与 8 个已选 Skill 在 430px 重现。手机布局改为标签保留整词宽度，剩余空间由模板选择框使用。
+- 0.1.69-local.9 已通过前端类型检查、网页构建、macOS arm64 六附件静态门禁、四项隔离安装、Kanban 全量及旧库迁移竞态测试。WebKit iPhone 模拟在 430、375、320px 均验证了模板标签、选择框与 Skill 按钮同排。
+- 增加 Skill 夹具后，全流程首测的“取消”定位器同时匹配了“取消全选”和“取消本类”；已改成精确匹配，重新验证最终包。安装状态见[本机升级记录](../../../build/reports/standalone-0.1.69-local.9-live-upgrade/)。
+
 ## 0.1.69-local.7 本机测试包与本地升级（2026-11-28）
 
 - 改动：`CollabShell.tsx` 移除 `.collab-detail-head` 右侧的权限盾牌/锁（`.collab-detail-permission`）与无文字状态圆点（`.collab-model-dot`），并在窄屏/手机端（`isNarrow`）替换为「≡」运行列表抽屉按钮（点击收起软键盘并直接打开 `.collab-sidebar` 抽屉，可一步切换其他协作对话、新建协作或返回单聊，无需先退回卡片页）；`CollabShell.css` 对齐手机端 `.collab-detail-head` 左右 `8px` 内边距；同步更新 `collab-quick-mode.test.mjs`、`collab-meeting.test.mjs`、`collab-edit-models.test.mjs` 断言并补充手机详情页直点 `≡` 打开/收起侧栏回归。
@@ -896,3 +910,15 @@ IDEA_COLLAB_DIST="$review_dist" node --test tests/collab-meeting.test.mjs tests/
 - **未验证与安装包状态**：
   - `runtime/server/internal/agent` 同包内的 `relay_models_test.go` 与 `update_check_test.go` 依赖本地 `127.0.0.1` 建连，在无网络沙箱下未执行（与本次 ACP 上下文改动无关，需在有网络环境或发包 CI 中补跑全包）。
   - 本次仅完成源码修复与测试验证，**尚未重新构建或安装**独立后台（`> 0.1.68`）或 IDEA 插件发行包；经 MindFS 页面接入真实 `agy` 的长会话实机验收待后续打包安装后完成。[逐条回应](../../../.mindfs/runs/run-1795777697-3805aa5cb644/第01轮/03-逐条回应.md)
+
+## 0.1.69 正式发布（2026-11-28）
+
+- **范围**：按用户要求仅发布独立后台正式版 **`0.1.69`**（不发 IDEA 插件或其他包）。提交 `2594300` 推至临时分支 `standalone-0.1.69`，触发 `.github/workflows/release-standalone.yml`（`mode=formal`，`targets=all`）。
+- **本地发布前门禁**：`go test ./server/internal/kanban -count=1`、`go test -race ./server/internal/kanban -run TestTaskStoreSnapshotMigration -count=1`、14 项独立后台发布脚本单测、`tsc --noEmit`、全量 Go 测试及 422/422 前端测试（其中 2 项 `.ts` 测试用 `--experimental-strip-types` 复跑通过）全部通过。
+- **CI 流水线验证（[Run 46108301693](https://github.com/zhuxian89/idea-ai-agent/actions/runs/46108301693)，全绿通过）**：
+  - `plan` 与 `gates`：旧库迁移与 `-race` 迁移测试、发布脚本单测、全量 Go 测试、全量前端类型检查与测试全部通过。
+  - `package`：干净检出（`vcs.modified=false`）构建六平台 24 个附件并通过 `verify-release-assets.mjs` 静态门禁（305 个网页文件、零 `/mindfs-assets/`）。
+  - 平台实测：`verify-linux-install`（隔离 HOME 安装）、`verify-linux-systemd`（systemd 自更新）、`verify-macos-install`（macOS Apple Silicon 隔离安装）、`verify-windows`（Windows ACP 进程树测试 + Windows PowerShell 5.1 安装/升级/自更新）全部通过。
+  - 公开与转正：草稿回读比对、快进合并 `main`、公开 `standalone-v0.1.69`（保持插件 `v0.1.27` 为 `Latest`）、24 个公开附件匿名逐字节回读、Windows PowerShell 5.1 公开下载验证、更新 `scripts/standalone/version.txt` 为 `0.1.69`（提交 `c7c3f53`）、`raw.githubusercontent.com` 缓存收敛后无参数默认在线安装验证、归档并下架旧 `standalone-v0.1.68`（保留 Git 标签）及清理临时分支 `standalone-0.1.69`。
+- **发布地址**：[standalone-v0.1.69](https://github.com/zhuxian89/idea-ai-agent/releases/tag/standalone-v0.1.69)。
+- **仍需人工实机确认的范围**：Linux/Windows ARM64 与 macOS Intel 物理真机运行、macOS 真实服务升级与 Windows 真实登录自启、以及手机真机软键盘/手势与真删除体验。

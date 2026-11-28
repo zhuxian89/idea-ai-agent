@@ -58,28 +58,37 @@ export function RemoteTopBar({ leftToggle, rightToggle, multiProjectSessionsEnab
     <header className="remote-topbar" data-remote-topbar>
       <div className="remote-topbar-left">
         {leftToggle ? <PanelToggle side="left" {...leftToggle} /> : <span className="remote-topbar-gap" />}
-      </div>
-      <div className="remote-topbar-center">
         {onOpenCollab ? (
-          <button
-            type="button"
-            className="collab-entry-btn collab-entry-btn--topcenter"
-            onClick={onOpenCollab}
-            title={t("collab.entryTitle")}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <circle cx="9" cy="8" r="3" />
-              <path d="M3.5 18.5c.8-2.7 2.9-4.2 5.5-4.2s4.7 1.5 5.5 4.2" />
-              <circle cx="17" cy="9" r="2.5" />
-              <path d="M15.5 14.8c2.1.2 3.8 1.4 4.6 3.7" />
-            </svg>
-            <span>{t("collab.entryMode")}</span>
-            {collabWaitingCount > 0 ? (
-              <span className="collab-entry-badge">{collabWaitingCount}</span>
-            ) : null}
-          </button>
+          <div className="remote-mode-switch" role="group" aria-label={t("collab.modeSwitch")}>
+            <button
+              type="button"
+              className="remote-mode-switch-btn"
+              aria-pressed="true"
+            >
+              <span>{t("collab.singleChat")}</span>
+            </button>
+            <button
+              type="button"
+              className="remote-mode-switch-btn collab-entry-btn"
+              aria-pressed="false"
+              onClick={onOpenCollab}
+              title={t("collab.entryTitle")}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="9" cy="8" r="3" />
+                <path d="M3.5 18.5c.8-2.7 2.9-4.2 5.5-4.2s4.7 1.5 5.5 4.2" />
+                <circle cx="17" cy="9" r="2.5" />
+                <path d="M15.5 14.8c2.1.2 3.8 1.4 4.6 3.7" />
+              </svg>
+              <span>{t("collab.entryShort")}</span>
+              {collabWaitingCount > 0 ? (
+                <span className="collab-entry-badge">{collabWaitingCount}</span>
+              ) : null}
+            </button>
+          </div>
         ) : null}
       </div>
+      <div className="remote-topbar-center" />
       <div className="remote-topbar-right">
         <button
           type="button"

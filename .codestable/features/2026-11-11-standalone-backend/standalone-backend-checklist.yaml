@@ -1,8 +1,14 @@
 feature: 2026-11-11-standalone-backend
 status: in_progress
 entrypoint: README.md
-current_step: standalone-0169-local7-local-upgrade
+current_step: phone-meeting-setup
 steps:
+- id: phone-meeting-setup
+  description: 手机开会页成员行、逐条讨论默认值和回车换行已实现。网页构建、50 项前端回归、WebKit 手机模拟及 Go 协作模块验证通过。本机 0.1.69-local.8 已打包，静态、隔离安装与迁移验证通过，已安装并回读 305 个网页资源。手机模板标签换行的样式修正待装后复测。
+  status: in_progress
+- id: standalone-0169-formal-release
+  description: 独立后台 0.1.69 正式发布并设为默认版本（CI Run 46108301693，提交 2594300，version.txt 切换提交 c7c3f53；旧库迁移与 -race 迁移、全量 Go 与 422 项前端测试、六平台 24 附件静态门禁、Linux systemd、macOS arm64 隔离安装、Windows PowerShell 5.1 安装/升级/自更新/公开下载、24 附件匿名逐字节回读及无参数默认在线安装全部通过；旧 standalone-v0.1.68 已归档快照后下架并保留 Git 标签；按要求未发布插件或其他包，v0.1.27 保持 Latest）。Linux/Windows ARM64 与 macOS Intel 真机运行、真实登录自启及手机真机体验待人工确认。
+  status: done
 - id: standalone-0169-local7-local-upgrade
   description: 本机测试包 0.1.69-local.7（macos-arm64）移除多 Agent 详情页顶栏（.collab-detail-head）的权限盾牌/锁与状态圆点，在窄屏/手机端替换为「≡」运行列表抽屉按钮，支持从阶段对话直接切换其他协作记录或返回单聊。tsc、vite build、collab-quick-mode/collab-meeting/collab-edit-models（3/3）、隔离 Go vet/kanban/旧库迁移竞态、verify-release-assets 6 附件静态门禁与临时 HOME 隔离安装 4/4 通过；回滚源为已装 0.1.69-local.6（upgrade.py --check 预检通过，10 项目可读，Relay bound=True connected=True）。独立 launchd 升级任务 dev.ideaagent.standalone-upgrade-0169-local7 已排程，结果以 build/reports/standalone-0.1.69-local.7-live-upgrade/result.txt 为准；装后手机真机实测待验收。
   status: in_progress

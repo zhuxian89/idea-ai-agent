@@ -41,8 +41,9 @@ final class MacBridge: NSObject, WKScriptMessageHandlerWithReply {
                                replyHandler: @escaping (Any?, String?) -> Void) {
         let frame = message.frameInfo
         let source = frame.securityOrigin
-        guard let owner = message.webView?.navigationDelegate as? MacWindowController,
-              owner.origin.allows(mainFrame: frame.isMainFrame, scheme: source.protocol, host: source.host, port: source.port) else {
+        guard let page = message.webView?.navigationDelegate as? MacModePage,
+              let owner = page.owner,
+              page.origin.allows(mainFrame: frame.isMainFrame, scheme: source.protocol, host: source.host, port: source.port) else {
             replyHandler(nil, "Native bridge is only available to the current main frame origin.")
             return
         }
@@ -51,6 +52,10 @@ final class MacBridge: NSObject, WKScriptMessageHandlerWithReply {
             return
         }
         let params = body["params"] as? [String: Any] ?? [:]
+        guard page.visibleOwner != nil || method == "getAppInfo" || method == "setChrome" else {
+            replyHandler(nil, "The page is in the background.")
+            return
+        }
         switch method {
         case "getAppInfo":
             var info = Self.info
@@ -94,7 +99,11 @@ final class MacBridge: NSObject, WKScriptMessageHandlerWithReply {
                 replyHandler(nil, "Expected an opaque hex color.")
                 return
             }
-            owner.setChrome(color)
+            if let visible = page.visibleOwner {
+                visible.setChrome(color)
+            } else {
+                page.theme = color
+            }
             replyHandler(true, nil)
         default:
             replyHandler(nil, "Unknown native method: \(method)")
