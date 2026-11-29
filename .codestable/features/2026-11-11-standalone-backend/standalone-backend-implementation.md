@@ -5,7 +5,14 @@
 - macOS 临时 Git 仓库中放入 7 个合计 2500 MiB、带 SQLite 文件头的稀疏备份和一个 64 MiB 纯文本文件。运行 3 次顺序刷新、4 个并发刷新，再打开小文件的工作区差异、文件对比、提交文件列表和提交差异。Go 文件访问日志记录到这 8 个大文件共 72 次取元数据、0 次打开，Git Trace2 记录到 9 次 status、0 次 `--numstat`。上述操作累计分配 1.09 MiB Go 堆内存。
 - 永久回归 `TestInspectStatusWithLargeUntrackedBackup` 使用 64 MiB 的稀疏备份，验证重复刷新返回正确状态且分配量低于一个备份的大小。Go 的 gitview、api/usecase、api 测试与 gitview 竞态测试通过。
 - TypeScript 类型检查、Vite 生产构建和 13 项前端回归通过。另用 Chromium 给三个 Git 页面传入带历史行数的测试数据，验证数字均不显示，两次点开同一文件能看到最新差异正文。
-- 交付状态为工作区源码。Linux 现场需安装包含本次改动的版本后复测。
+- 改动已随独立后台 `0.1.72` 发布。Linux 现场待装后复测。
+
+## 0.1.72 正式发布（2026-11-29）
+
+- `aa0683a` 已合入 `main` 并构建六平台 24 个附件。CI 通过 Kanban 旧库迁移及竞态测试、14 项发布脚本测试、全量 Go 测试、TypeScript 检查和 429 项前端测试。最终包校验确认 305 个网页资源随包发布，保留后台资源路径。[发布流水线](https://github.com/zhuxian89/idea-ai-agent/actions/runs/46220493724)
+- Linux 隔离安装与 systemd 自更新、macOS Apple Silicon 隔离安装、Windows PowerShell 5.1 安装与计划任务自更新通过。24 个公开附件已匿名逐字节比对。公开下载通过 IDEA 插件 `v0.1.27` 内置脚本的 Windows PowerShell 5.1 验证。
+- 默认安装版本已由 `244374f` 切到 `0.1.72`。公开入口缓存收敛后，无参数在线安装返回 `0.1.72`，安装的二进制与正式包一致。旧版 `0.1.71` 的 Release 元数据已归档至工作流产物，Release 已下架，Git 标签保留。插件 `v0.1.27` 保持 GitHub Latest。[独立后台 0.1.72](https://github.com/zhuxian89/idea-ai-agent/releases/tag/standalone-v0.1.72)
+- 待人工验证 Linux/Windows ARM64 与 macOS Intel 物理真机运行、macOS 真实服务升级、Windows 真实登录自启和 Linux 大仓库现场回归。
 
 # 网页直接更新独立后台（2026-11-20）
 

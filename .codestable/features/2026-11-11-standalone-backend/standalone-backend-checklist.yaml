@@ -3,6 +3,9 @@ status: in_progress
 entrypoint: README.md
 current_step: phone-meeting-setup
 steps:
+- id: standalone-0172-formal-release
+  description: 独立后台 0.1.72 已正式发布并通过默认在线安装（CI Run 46220493724，构建提交 aa0683a，默认版本提交 244374f）。旧库迁移及竞态、全量 Go 与 429 项前端测试、六平台 24 附件静态校验和公开回读、Linux systemd、macOS Apple Silicon 隔离安装及 Windows PowerShell 5.1 安装和升级通过。旧版 0.1.71 已归档下架，IDEA 插件 v0.1.27 保持 Latest。
+  status: done
 - id: remove-git-line-stats
   description: Git 状态、历史与差异页的行数统计已移除，2.44 GiB 备份回归和前后端验证通过。发布后复测 Linux 现场。
   status: done

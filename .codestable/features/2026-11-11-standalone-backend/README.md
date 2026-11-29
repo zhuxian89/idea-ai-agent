@@ -3,7 +3,7 @@
 
 ## 当前状态（2026-11-29）
 
-- Git 变更、历史和差异页已移除增删行数。2.44 GiB 备份回归、Go 测试、网页生产构建和浏览器验证通过。当前为工作区源码。[验证记录](standalone-backend-implementation.md#git-变更移除增删行数2026-11-29)
+- 独立后台 `0.1.72` 已正式发布并成为默认安装版本。六平台 24 个附件已通过静态校验和公开回读，旧库迁移、429 项前端测试、Linux systemd、macOS Apple Silicon 隔离安装和 Windows PowerShell 5.1 验证通过。旧版 `0.1.71` 已下架，IDEA 插件 `v0.1.27` 仍为 GitHub Latest。本版 Git 变更、历史和差异页已移除增删行数，2.44 GiB 备份回归通过。[正式版](https://github.com/zhuxian89/idea-ai-agent/releases/tag/standalone-v0.1.72) · [发布记录](standalone-backend-implementation.md#0172-正式发布2026-11-29)
 
 - **独立后台 `0.1.71` 已正式发布并成为默认安装版本（2026-11-29，走 CI 一次性全绿通过；按要求未发布插件，插件 `v0.1.27` 保持 `Latest` 不动）。** 构建自 `05e6726`，`scripts/standalone/version.txt` 切换提交 `246866a`。包含多 Agent 对话项目文件链接接入单聊同款文件查看器弹窗（`CollabFileDialog`，支持「返回聊天」/Esc 回到原阶段、保留输入草稿与页面地址、覆盖会议源码引用与查看器内相对链接）及对应单聊/多 Agent 文件打开与会话恢复理顺。经 `release-standalone.yml` `mode=formal`（[Run 46204726598](https://github.com/zhuxian89/idea-ai-agent/actions/runs/46204726598)）通过旧库迁移与 `-race` 迁移测试、全量 Go 与全量前端测试、六平台 24 附件静态门禁、Linux 隔离安装与 systemd 自更新、macOS arm64 隔离安装、真实 Windows PowerShell 5.1 安装/升级/自更新与公开下载验证、24 个公开附件匿名逐字节回读及无参数默认在线安装验证；旧 `standalone-v0.1.70` 已归档快照后下架（Git 标签保留），插件 `v0.1.27` 保持 `Latest` 未变动。 [0.1.71 正式版](https://github.com/zhuxian89/idea-ai-agent/releases/tag/standalone-v0.1.71) · [发布记录](standalone-backend-implementation.md#0171-正式发布2026-11-29)
 
