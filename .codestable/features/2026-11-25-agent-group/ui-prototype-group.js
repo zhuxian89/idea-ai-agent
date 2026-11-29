@@ -232,6 +232,16 @@ function restartGroupDemo() {
 function startGroupPrototype() {
   const topic = groupSetup.topic.trim();
   if (!topic) { $("groupTopic").focus(); return; }
+  if (state.newRun.groupHandoff) {
+    state.newRun.groupHandoff = null;
+    resetGroup(topic, groupSetup.members, groupSetup.author, false);
+    reqMarkHanded("开大会", "group-chat");
+    groupSetup.topic = GROUP_TOPIC;
+    switchScene("group-chat");
+    scheduleGroupProgress();
+    return;
+  }
+  if (state.newRun.prep.group) { startReqPrototype(topic, "group"); return; }
   resetGroup(topic, groupSetup.members, groupSetup.author, false);
   switchScene("group-chat");
   scheduleGroupProgress();
@@ -369,7 +379,7 @@ function handoffGroupPlan() {
   const plan = group.plan;
   if (!plan?.confirmed) return;
   state.newRun.mode = "quick";
-  state.newRun.handoff = { key: plan.key, title: group.title };
+  state.newRun.handoff = { key: plan.key, title: group.title, from: "开大会" };
   state.newRun.task = DOCS[plan.key].body;
   switchScene("quick-start");
 }
@@ -377,11 +387,12 @@ function handoffGroupPlan() {
 function renderHandoffSource() {
   const handoff = state.newRun.handoff;
   if (!handoff) return "";
-  return '<div class="group-source"><div><strong>来自开大会</strong><div class="group-muted">将作为快速模式的 00-任务说明.md</div></div>' + groupFileButton(handoff.key) + '</div>';
+  return '<div class="group-source"><div><strong>来自' + (handoff.from || "开大会") + '</strong><div class="group-muted">将作为快速模式的 00-任务说明.md</div></div>' + groupFileButton(handoff.key) + '</div>';
 }
 
 function startQuickPrototype() {
   const handoff = state.newRun.handoff;
+  if (!handoff && state.newRun.prep.quick) { startReqPrototype(state.newRun.task, "quick"); return; }
   if (!handoff) {
     switchScene("quick-review");
     toggleDemo();
@@ -390,9 +401,11 @@ function startQuickPrototype() {
   const body = state.newRun.task;
   const key = "quick-handoff-task";
   DOCS[key] = { name: "00-任务说明.md", path: ".mindfs/runs/run-044-demo/00-任务说明.md", body };
-  state.handoffQuickRun = { title: handoff.title, key };
+  const from = handoff.from || "开大会";
+  state.handoffQuickRun = { title: handoff.title, key, from };
+  if (from === "需求理解") reqMarkHanded("快速模式", "quick-handoff");
   STREAMS["quick-handoff"] = {
-    ...state.newRun.members[0], title: "快速模式 · 主模型实现", mode: "沿用 Agent 配置", activity: "已接收会议正式计划",
+    ...state.newRun.members[0], title: "快速模式 · 主模型实现", mode: "沿用 Agent 配置", activity: "已接收" + (from === "需求理解" ? "需求确认文档" : "会议正式计划"),
     events: [{ kind: "user", text: body }],
   };
   state.newRun.handoff = null;
@@ -404,16 +417,17 @@ function renderHandoffQuickRun() {
   const run = state.handoffQuickRun;
   return '<header class="pane-head"><div class="pane-head-left">' +
     '<button class="icon-btn hamburger" type="button" aria-label="运行列表" onclick="toggleSidebar(true)">' + groupIcon("menu") + '</button>' +
-    '<span class="pane-title">' + escapeHtml(run.title) + '</span></div><span class="pane-sub">快速模式</span></header>' +
+    '<span class="pane-title">' + escapeHtml(run.title) + '</span></div>' + reqHistoryButton("quick-handoff") + '<span class="pane-sub">快速模式</span></header>' +
     '<div class="cards-scroll"><section class="t-card group-card">' +
       '<div class="group-card-title"><h2>主模型实现</h2><span class="group-muted">任务已接收</span></div>' +
-      '<div class="group-source"><span>会议正式计划已写入本次任务说明</span>' + groupFileButton(run.key) + '</div>' +
+      '<div class="group-source"><span>' + (run.from === "需求理解" ? "需求确认文档" : "会议正式计划") + '已写入本次任务说明</span>' + groupFileButton(run.key) + '</div>' +
     '</section></div>';
 }
 
 function renderGroupSetup() {
   const editor = groupSetup;
-  return `
+  const source = state.newRun.groupHandoff;
+  return (source ? '<div class="group-source"><div><strong>来自' + source.from + '</strong><div class="group-muted">将作为会议议题 00-会议议题.md，下面可以继续修改</div></div>' + groupFileButton(source.key) + '</div>' : "") + `
     <div class="group-setup-heading"><strong>会议成员</strong><span class="group-muted">全局模板 · 三方讨论</span></div>
     <div class="slot-row">
       ${editor.members.map((member, index) => `
@@ -426,10 +440,11 @@ function renderGroupSetup() {
           <label><input type="radio" name="group-author" ${index === editor.author ? "checked" : ""} onchange="groupSetup.author=${index}"> 正式计划主笔</label>
         </div>`).join("")}
     </div>
+    ${source ? "" : renderReqPrep("group")}
     <div class="ab-box group-topic-box">
       <label for="groupTopic">会议议题</label>
-      <textarea class="ab-input" id="groupTopic" oninput="groupSetup.topic=this.value">${escapeHtml(editor.topic)}</textarea>
-      <div class="ab-foot"><button class="btn-primary" type="button" onclick="startGroupPrototype()">开始会议</button></div>
+      <textarea class="ab-input" id="groupTopic" ${source ? 'style="min-height:240px"' : ""} oninput="groupSetup.topic=this.value">${escapeHtml(editor.topic)}</textarea>
+      <div class="ab-foot"><button class="btn-primary" type="button" onclick="startGroupPrototype()">${state.newRun.prep.group && !source ? "开始需求理解" : "开始会议"}</button></div>
     </div>`;
 }
 
@@ -715,7 +730,7 @@ function renderGroupChat() {
   return '<header class="pane-head group-pane-head"><div class="pane-head-left">' +
     '<button class="icon-btn hamburger" type="button" aria-label="运行列表" onclick="toggleSidebar(true)">' + groupIcon("menu") + '</button>' +
     '<div class="group-heading"><h1 class="pane-title" title="' + escapeHtml(group.title).replace(/"/g, "&quot;") + '">' + escapeHtml(group.title) + '</h1></div></div>' +
-    (group.quick ? '' : '<div class="group-round-controls"><select class="group-round-select" id="groupRoundPicker" aria-label="跳到会议轮次" onchange="viewGroupRound(Number(this.value))">' +
+    reqHistoryButton("group-chat") + (group.quick ? '' : '<div class="group-round-controls"><select class="group-round-select" id="groupRoundPicker" aria-label="跳到会议轮次" onchange="viewGroupRound(Number(this.value))">' +
     group.rounds.map(item => '<option value="' + item.number + '" ' + (item === round ? "selected" : "") + '>第 ' + item.number + ' 轮</option>').join("") +
     '</select></div>') + '</header>' +
     '<div class="g-bar"><div class="g-status" role="status"><span class="run-dot ' + dotClass + '"></span><strong>' + escapeHtml(status) + '</strong>' +
@@ -795,5 +810,8 @@ function updateGroupSidebar() {
   $("groupRunStatus").textContent = group.quick ? "大会 → 快速 · 主模型实现中" : "大会 · " + (group.plan?.confirmed ? "正式计划已确认" : waiting ? "第 " + round.number + " 轮待你确认" : round.paused ? "已暂停" : "第 " + round.number + " 轮进行中");
   const row = $("s-quick-handoff");
   row.hidden = !state.handoffQuickRun;
-  if (state.handoffQuickRun) $("handoffRunTitle").textContent = state.handoffQuickRun.title;
+  if (state.handoffQuickRun) {
+    $("handoffRunTitle").textContent = state.handoffQuickRun.title;
+    $("handoffRunSub").textContent = "快速 · 由" + (state.handoffQuickRun.from === "需求理解" ? "需求理解" : "会议") + "交接";
+  }
 }

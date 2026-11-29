@@ -53,7 +53,7 @@ export function WorkspaceView({ appFoundationApi, sessionDialogsApi, workbenchLa
   const { currentDirectorySortMode, currentDirectorySortOverride, getDirectorySortKey, mainDirectoryError, selectedDir, setDirectorySortOverrides, showHiddenFiles, visibleMainEntries } = projectTreeApi;
   const { directoryUploadAbortRef, directoryUploadProgress, handleTreeUpload } = directoryUploadApi;
   const { pluginBypass, pluginLoading, setPluginBypass } = pluginStateApi;
-  const { file, fileEditStore, handleViewerSelectionChange, setFile } = fileViewerStateApi;
+  const { file, fileConversation, fileReturnPosition, setFileConversation, fileEditStore, handleViewerSelectionChange, setFile } = fileViewerStateApi;
   const { managedRootByIdRef } = managedRootsApi;
   const { gitDiff, refreshGitStatus } = gitApi;
   const { actionHandlers, handleSessionChipClick } = actionHandlersApi;
@@ -76,11 +76,12 @@ export function WorkspaceView({ appFoundationApi, sessionDialogsApi, workbenchLa
     await actionHandlers.open({
       path: file.path,
       root,
+      conversation: fileConversation,
       cursor: fileCursorRef.current || 0,
       readMode: "incremental",
       preservePluginQuery: true,
     });
-  }, [file, actionHandlers]);
+  }, [file, fileConversation, actionHandlers]);
   const switchToPluginView = useCallback(async () => {
     if (!file) return;
     const root = file.root || currentRootIdRef.current;
@@ -90,10 +91,11 @@ export function WorkspaceView({ appFoundationApi, sessionDialogsApi, workbenchLa
     await actionHandlers.open({
       path: file.path,
       root,
+      conversation: fileConversation,
       cursor: fileCursorRef.current || 0,
       preservePluginQuery: true,
     });
-  }, [file, actionHandlers]);
+  }, [file, fileConversation, actionHandlers]);
   if (activePendingPluginTrust) {
     workspaceView = (
       <PluginTrustPrompt
@@ -358,5 +360,17 @@ export function WorkspaceView({ appFoundationApi, sessionDialogsApi, workbenchLa
     );
   }
 
-  return <>{workspaceView}</>;
+  return <>
+    {fileConversation && fileConversation.root === currentRootId && file && !gitDiff && (
+      <button className="file-return-conversation" type="button" onClick={() => {
+        appFoundationApi.fileOpenRequestRef.current++;
+        fileReturnPosition.current = fileConversation;
+        setFileConversation(null);
+        handleSessionChipClick(fileConversation.sessionKey, fileConversation.root);
+      }}>
+        <span aria-hidden="true">←</span> {t("fileViewer.backToConversation")}
+      </button>
+    )}
+    {workspaceView}
+  </>;
 }

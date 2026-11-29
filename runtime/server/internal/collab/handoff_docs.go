@@ -56,6 +56,10 @@ func RunAbsDir(rootPath, runID string) (string, error) {
 }
 
 func ensureSafeRunDir(rootPath, runID string, create bool, requireExist bool) (string, error) {
+	return ensureSafeCollabDir(rootPath, "runs", runID, create, requireExist)
+}
+
+func ensureSafeCollabDir(rootPath, collection, runID string, create, requireExist bool) (string, error) {
 	trimmedRoot := strings.TrimSpace(rootPath)
 	if trimmedRoot == "" {
 		return "", errors.New("root path required")
@@ -72,7 +76,7 @@ func ensureSafeRunDir(rootPath, runID string, create bool, requireExist bool) (s
 		return "", err
 	}
 
-	segments := []string{".mindfs", "runs", strings.TrimSpace(runID)}
+	segments := []string{".mindfs", collection, strings.TrimSpace(runID)}
 	cur := rootReal
 	for _, seg := range segments {
 		cur = filepath.Join(cur, seg)

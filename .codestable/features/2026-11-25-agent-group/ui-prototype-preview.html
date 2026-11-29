@@ -1,0 +1,4402 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MindFS 多模型协作 · 极简原型</title>
+<style>
+  :root {
+    --stage-bg: #e4e6eb;
+    --canvas: #f1f2f5;          /* Crisp Apple grouped canvas contrast */
+    --sidebar-bg: #f9f9fb;
+    --surface: #ffffff;
+    --surface-subtle: #f7f7f9;
+    --surface-hover: rgba(0, 0, 0, 0.04);
+    --border: #dfe1e6;
+    --card-border: #c7cad1;     /* Unmistakable, clean 1px card border */
+    --card-border-hover: #aeb2bc;
+    --text: #1d1d1f;
+    --text-secondary: #515154;
+    --text-tertiary: #86868b;
+    --accent: #0071e3;
+    --accent-hover: #0077ed;
+    --accent-soft: rgba(0, 113, 227, 0.08);
+    --accent-ring: rgba(0, 113, 227, 0.18);
+    --green: #1d8348;
+    --amber: #c26a00;
+    --amber-soft: rgba(194, 106, 0, 0.07);
+    --amber-border: #e09132;
+    --red: #c9342b;
+    --red-soft: rgba(201, 52, 43, 0.07);
+    --code-bg: #f5f5f7;
+    --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.025);
+    --shadow-selected: 0 4px 18px rgba(0, 113, 227, 0.10);
+    --shadow-float: 0 12px 36px rgba(0, 0, 0, 0.12);
+    --radius-card: 14px;
+    --radius-ctrl: 9px;
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+
+  [data-theme="dark"] {
+    --stage-bg: #050608;
+    --canvas: #0d0f13;
+    --sidebar-bg: #12151b;
+    --surface: #181c24;
+    --surface-subtle: #14171e;
+    --surface-hover: rgba(255, 255, 255, 0.05);
+    --border: #252a35;
+    --card-border: #323948;
+    --card-border-hover: #495368;
+    --text: #f5f5f7;
+    --text-secondary: #a1a1aa;
+    --text-tertiary: #6e6e77;
+    --accent: #2997ff;
+    --accent-hover: #47a5ff;
+    --accent-soft: rgba(41, 151, 255, 0.12);
+    --accent-ring: rgba(41, 151, 255, 0.25);
+    --green: #32d74b;
+    --amber: #ff9f0a;
+    --amber-soft: rgba(255, 159, 10, 0.10);
+    --amber-border: #d98200;
+    --red: #ff453a;
+    --red-soft: rgba(255, 69, 58, 0.12);
+    --code-bg: #11141a;
+    --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.28);
+    --shadow-selected: 0 4px 20px rgba(41, 151, 255, 0.18);
+    --shadow-float: 0 16px 42px rgba(0, 0, 0, 0.55);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--stage-bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  .mono, code { font-family: var(--font-mono); font-size: 12px; }
+
+  /* ===== Quiet Prototype Preview Switcher (outside the product UI) ===== */
+  .proto-bar {
+    height: 40px;
+    padding: 0 16px;
+    background: #161618;
+    color: #d2d2d7;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12px;
+    overflow-x: auto;
+  }
+  .proto-group { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .proto-label { color: #86868b; font-weight: 500; margin-right: 4px; }
+  .p-btn {
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: #a1a1a6;
+    cursor: pointer;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .p-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+  .p-btn.active { background: rgba(255, 255, 255, 0.16); color: #fff; font-weight: 600; }
+  .p-btn.demo { color: #64d2ff; }
+
+  /* ===== Stage & Device Frames ===== */
+  .stage {
+    padding: 12px;
+    height: calc(100vh - 40px);
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+  }
+  .stage[data-viewport="idea"] { justify-content: flex-end; }
+
+  .device {
+    position: relative;
+    width: 100%;
+    max-width: 1460px;
+    height: 100%;
+    background: var(--surface);
+    border: 1px solid var(--card-border);
+    border-radius: 16px;
+    box-shadow: var(--shadow-float);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .device[data-viewport="idea"] {
+    width: var(--idea-w, 760px);
+    max-width: 100%;
+    border-radius: 10px;
+    overflow: visible;
+  }
+  .device[data-viewport="phone"] {
+    width: 390px;
+    max-width: 100%;
+    border-radius: 32px;
+    border-width: 2px;
+  }
+  .device > .app-shell { border-radius: inherit; overflow: hidden; }
+
+  /* IDEA Chrome */
+  .idea-chrome {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    background: var(--sidebar-bg);
+    border-bottom: 1px solid var(--border);
+    border-radius: 10px 10px 0 0;
+  }
+  .device[data-viewport="idea"] .idea-chrome { display: flex; }
+  .idea-title { flex: 1; font-size: 12px; font-weight: 600; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .idea-resize {
+    display: none; position: absolute; left: -5px; top: 0; bottom: 0; width: 10px;
+    cursor: col-resize; z-index: 60; touch-action: none;
+  }
+  .idea-resize:hover::after, .idea-resize.dragging::after {
+    content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 2px; background: var(--accent);
+  }
+  .device[data-viewport="idea"] .idea-resize { display: block; }
+
+  .phone-notch {
+    display: none;
+    justify-content: space-between;
+    padding: 10px 24px 4px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--canvas);
+  }
+  .device[data-viewport="phone"] .phone-notch { display: flex; }
+
+  /* ===== 3-Pane Shell: [Run List] | [Cards Canvas] | [Conversation Detail] ===== */
+  .app-shell { position: relative; flex: 1; min-height: 0; display: flex; background: var(--canvas); }
+  .sidebar {
+    flex: 0 0 var(--sb-w, 236px);
+    width: var(--sb-w, 236px);
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .sidebar-rail { display: none; flex-direction: column; align-items: center; gap: 10px; padding: 12px 0; }
+  .device[data-viewport="desktop"] .app-shell[data-sb="closed"] > .sidebar { flex-basis: 44px; width: 44px; }
+  .device[data-viewport="desktop"] .app-shell[data-sb="closed"] .sidebar-full { display: none; }
+  .device[data-viewport="desktop"] .app-shell[data-sb="closed"] .sidebar-rail { display: flex; }
+  .device:not([data-viewport="desktop"]) .app-shell[data-sb="closed"] > .sidebar { display: none; }
+  .app-shell[data-sb="closed"] #h1 { display: none; }
+
+  .app-shell[data-narrow="1"] > .sidebar {
+    position: absolute; z-index: 40; left: 0; top: 0; bottom: 0;
+    width: min(82%, 280px); box-shadow: var(--shadow-float);
+  }
+  .app-shell[data-narrow="1"][data-sb="closed"] > .sidebar { display: none; }
+  .app-shell[data-narrow="1"] #h1 { display: none; }
+  .drawer-scrim { display: none; position: absolute; inset: 0; z-index: 35; background: rgba(0, 0, 0, 0.28); backdrop-filter: blur(2px); }
+  .app-shell[data-narrow="1"][data-sb="open"] .drawer-scrim { display: block; }
+
+  /* Splitters */
+  .split-handle {
+    flex: 0 0 7px; margin: 0 -3px; position: relative; z-index: 10;
+    cursor: col-resize; touch-action: none; outline: none;
+  }
+  .split-handle::after {
+    content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 1px;
+    background: transparent; transition: background 0.15s, width 0.15s, left 0.15s;
+  }
+  .split-handle:hover::after, .split-handle.dragging::after {
+    background: var(--accent); width: 3px; left: 2px;
+  }
+
+  /* ===== Left Sidebar: Clean Run List ===== */
+  .sb-top {
+    padding: 12px 12px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .ghost-btn {
+    padding: 5px 9px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .ghost-btn:hover { background: var(--surface-hover); color: var(--text); }
+  .icon-btn {
+    width: 28px; height: 28px; border-radius: 7px; border: none;
+    background: transparent; color: var(--text-secondary);
+    display: inline-grid; place-items: center; cursor: pointer; font-size: 14px;
+  }
+  .icon-btn:hover { background: var(--surface-hover); color: var(--text); }
+
+  .sb-new {
+    padding: 0 12px 10px;
+  }
+  .new-run-btn {
+    width: 100%;
+    padding: 7px 12px;
+    border-radius: var(--radius-ctrl);
+    border: 1px solid var(--card-border);
+    background: var(--surface);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  }
+  .new-run-btn:hover { border-color: var(--card-border-hover); background: var(--surface-subtle); }
+
+  .run-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .run-item {
+    width: 100%;
+    padding: 9px 10px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+  }
+  .run-item:hover { background: var(--surface-hover); }
+  .run-item.active { background: var(--accent-soft); }
+  .run-dot {
+    width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; flex-shrink: 0;
+    background: transparent;
+  }
+  .run-dot.wait { background: var(--amber); }
+  .run-dot.running { background: var(--accent); animation: pulseDot 1.8s ease-in-out infinite; }
+  .run-item-body { flex: 1; min-width: 0; }
+  .run-item-title {
+    font-size: 13px; font-weight: 500; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .run-item.active .run-item-title { color: var(--accent); font-weight: 600; }
+  .run-item-sub { font-size: 11.5px; color: var(--text-tertiary); margin-top: 1px; }
+
+  .sb-foot {
+    padding: 10px 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--text-tertiary);
+  }
+
+  /* ===== Workspace: Cards (Left) + Detail (Right) ===== */
+  .workspace { flex: 1; min-width: 0; min-height: 0; display: flex; position: relative; }
+  .cards-pane {
+    flex: 0 0 var(--cards-w, 46%);
+    min-width: 0; min-height: 0;
+    display: flex; flex-direction: column;
+    background: var(--canvas);
+    position: relative;
+    container: cards / inline-size;
+  }
+  .detail-pane {
+    flex: 1 1 0;
+    min-width: 0; min-height: 0;
+    display: flex; flex-direction: column;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+  }
+
+  .workspace[data-mode="split"] .cards-pane { min-width: 300px; max-width: calc(100% - 320px); }
+  .workspace[data-mode="split"][data-detail="collapsed"] .cards-pane { max-width: none; flex: 1; }
+  .workspace[data-mode="split"][data-detail="collapsed"] #h2 { display: none; }
+  .workspace[data-mode="split"][data-detail="collapsed"] .detail-pane { flex: 0 0 40px; }
+  .workspace[data-mode="split"][data-detail="collapsed"] .detail-full { display: none; }
+  .workspace[data-mode="split"][data-detail="collapsed"] .detail-rail { display: flex; }
+
+  .workspace[data-single="1"] .detail-pane,
+  .workspace[data-single="1"] #h2 { display: none; }
+  .workspace[data-single="1"] .cards-pane { max-width: none; flex: 1; }
+
+  /* Two-layer mode (Phone & Narrow IDEA) */
+  .workspace[data-mode="stacked"] #h2 { display: none; }
+  .workspace[data-mode="stacked"] .cards-pane,
+  .workspace[data-mode="stacked"] .detail-pane { flex: 1 1 100%; max-width: none; border-left: none; }
+  .workspace[data-mode="stacked"][data-level="cards"] .detail-pane { display: none; }
+  .workspace[data-mode="stacked"][data-level="detail"] .cards-pane { display: none; }
+  .back-btn, .hamburger { display: none; }
+  .workspace[data-mode="stacked"] .back-btn { display: inline-flex; }
+  .workspace[data-mode="stacked"] .collapse-detail { display: none; }
+  .app-shell[data-narrow="1"] .hamburger { display: inline-grid; }
+  .device[data-viewport="idea"] .hamburger { display: none !important; }
+
+  /* ===== Minimalist Header ===== */
+  .pane-head {
+    padding: 14px 20px 12px;
+    background: var(--canvas);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .pane-head-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .pane-title {
+    font-size: 15px; font-weight: 650; letter-spacing: -0.01em;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .pane-sub { font-size: 12px; color: var(--text-tertiary); flex-shrink: 0; }
+
+  /* ===== Minimalist Cards Stream ===== */
+  .cards-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 20px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  @container cards (max-width: 480px) {
+    .pane-head { padding: 12px 14px 10px; }
+    .cards-scroll { padding: 4px 14px 24px; gap: 10px; }
+  }
+
+  /* THE CARD: Crisp border, pure surface, generous padding, unmistakable states */
+  .t-card {
+    background: var(--surface);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-card);
+    padding: 15px 17px;
+    box-shadow: var(--shadow-card);
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .t-card:hover {
+    border-color: var(--card-border-hover);
+  }
+  /* Selected card: crisp Apple blue 2px border */
+  .workspace[data-mode="split"] .t-card.selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent), var(--shadow-selected);
+  }
+  /* Running card: calm breathing border */
+  @keyframes breatheCard {
+    0%, 100% { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft), var(--shadow-card); }
+    50%      { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-ring), var(--shadow-selected); }
+  }
+  @keyframes pulseDot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50%      { opacity: 0.4; transform: scale(0.85); }
+  }
+  .t-card.st-running {
+    animation: breatheCard 2.4s ease-in-out infinite;
+  }
+  /* Waiting-for-you card: clear warm amber frame */
+  .t-card.st-wait {
+    border-color: var(--amber-border);
+    box-shadow: 0 0 0 1px rgba(224, 145, 50, 0.25), var(--shadow-card);
+    cursor: default;
+  }
+  /* Pending card: quiet single line */
+  .t-card.st-pending {
+    background: transparent;
+    border: 1px dashed var(--card-border);
+    box-shadow: none;
+    padding: 11px 16px;
+    opacity: 0.62;
+    cursor: default;
+  }
+
+  .tc-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .tc-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+  }
+  .step-dot {
+    width: 20px; height: 20px; border-radius: 50%;
+    display: inline-grid; place-items: center;
+    font-size: 11px; font-weight: 600; flex-shrink: 0;
+    background: var(--canvas); color: var(--text-secondary);
+    border: 1px solid var(--card-border);
+  }
+  .step-dot.done {
+    background: rgba(29, 131, 72, 0.10);
+    color: var(--green);
+    border-color: transparent;
+  }
+  .step-dot.running {
+    background: var(--accent);
+    color: #fff;
+    border-color: transparent;
+  }
+  .step-dot.wait {
+    background: var(--amber-soft);
+    color: var(--amber);
+    border-color: var(--amber-border);
+  }
+  .tc-title {
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .tc-model {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-tertiary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tc-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--text-tertiary);
+  }
+  .tc-chevron {
+    color: var(--text-tertiary);
+    font-size: 15px;
+    line-height: 1;
+  }
+  .t-card.selected .tc-chevron { color: var(--accent); font-weight: 600; }
+
+  .tc-summary {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.55;
+    padding-left: 29px;
+  }
+  .tc-foot {
+    padding-left: 29px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    font-size: 11.5px;
+    color: var(--text-tertiary);
+  }
+  .quiet-link {
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--text-tertiary);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .quiet-link:hover { color: var(--accent); text-decoration: underline; }
+
+  /* Minimalist Dispute Resolution inside Card 4 */
+  .dispute-list {
+    margin-top: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .d-item {
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 12px 14px;
+    background: var(--surface-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .d-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .d-warn {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--amber);
+  }
+  .d-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+  }
+  .d-lines b {
+    color: var(--text);
+    font-weight: 600;
+    margin-right: 4px;
+  }
+  /* Apple Segmented Control */
+  .seg-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--canvas);
+    border: 1px solid var(--border);
+    gap: 2px;
+    align-self: flex-start;
+  }
+  .seg-btn {
+    padding: 5px 11px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s, box-shadow 0.12s;
+  }
+  .seg-btn:hover { color: var(--text); }
+  .seg-btn.active {
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+
+  /* Minimalist Test List */
+  .test-clean {
+    padding-left: 29px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12.5px;
+  }
+  .test-clean-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    color: var(--text-secondary);
+  }
+  .test-clean-row > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .test-clean-row > span:last-child {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* Buttons */
+  .btn-primary {
+    padding: 7px 15px;
+    border-radius: var(--radius-ctrl);
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-secondary {
+    padding: 6px 12px;
+    border-radius: var(--radius-ctrl);
+    border: 1px solid var(--card-border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .btn-secondary:hover { background: var(--surface-subtle); border-color: var(--card-border-hover); }
+
+  /* Floating "Back to running step" pill */
+  .follow-chip {
+    position: absolute;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    z-index: 20;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--card-border);
+    background: var(--surface);
+    color: var(--accent);
+    box-shadow: var(--shadow-float);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* ===== Right Pane: Reused Single-Chat Stack (SessionViewer + SessionActivity + ActionBar) ===== */
+  .detail-full { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .detail-rail { display: none; flex-direction: column; align-items: center; gap: 10px; padding: 12px 0; background: var(--sidebar-bg); height: 100%; }
+  .rail-label { writing-mode: vertical-rl; font-size: 11.5px; color: var(--text-tertiary); letter-spacing: 1px; }
+
+  .detail-head {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .detail-title { flex: 1; min-width: 0; }
+  .detail-title .t { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .detail-title .m { font-size: 11.5px; color: var(--text-tertiary); font-family: var(--font-mono); }
+
+  .detail-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* Clean Conversation Messages & Tool Calls (Reused SessionViewer) */
+  .chat-user {
+    align-self: flex-end;
+    max-width: 86%;
+    padding: 9px 13px;
+    border-radius: 14px 14px 4px 14px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 13px;
+  }
+  .chat-agent {
+    font-size: 13.5px;
+    color: var(--text);
+    line-height: 1.6;
+  }
+  .chat-think {
+    font-size: 12.5px;
+    color: var(--text-tertiary);
+    padding-left: 10px;
+    border-left: 2px solid var(--border);
+  }
+  .chat-tool {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-subtle);
+    overflow: hidden;
+  }
+  .chat-tool summary {
+    padding: 7px 11px;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    list-style: none;
+  }
+  .chat-tool summary > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chat-tool summary > span:last-child {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .chat-tool summary::-webkit-details-marker { display: none; }
+  .chat-tool pre {
+    margin: 0;
+    padding: 9px 11px;
+    border-top: 1px solid var(--border);
+    background: var(--code-bg);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    color: var(--text-secondary);
+  }
+
+  /* Reused SessionActivity (subtle single/two-line status above composer) */
+  .session-activity-bar {
+    margin: 0 14px 8px;
+    padding: 7px 11px;
+    border-radius: 9px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  /* Reused ActionBar */
+  .actionbar {
+    padding: 0 14px 14px;
+  }
+  .ab-box {
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    background: var(--surface);
+    padding: 9px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .ab-box:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .ab-input {
+    width: 100%;
+    border: none;
+    outline: none;
+    background: transparent;
+    resize: none;
+    min-height: 38px;
+    font-size: 13px;
+  }
+  .ab-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .ab-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .pill-btn {
+    padding: 3px 8px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .pill-btn:hover { border-color: var(--card-border-hover); color: var(--text); }
+
+  /* ===== New Run / Template Clean Setup ===== */
+  .setup-wrap {
+    max-width: 640px;
+    width: 100%;
+    margin: 24px auto;
+    padding: 0 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .slot-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  @container cards (max-width: 500px) {
+    .slot-row { grid-template-columns: 1fr; }
+  }
+  .slot-card {
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--card-border);
+    background: var(--surface);
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .slot-card:hover { border-color: var(--accent); }
+  .slot-card.invalid { border-color: var(--red); background: var(--red-soft); }
+
+  /* ===== Single-Chat Untouched Preview ===== */
+  .single-chat-shell {
+    display: none; flex: 1; min-height: 0; grid-template-columns: 236px minmax(0, 1fr); background: var(--surface);
+  }
+  .device:not([data-viewport="desktop"]) .single-chat-shell { grid-template-columns: 1fr; }
+  .device:not([data-viewport="desktop"]) .sc-left { display: none; }
+  .app-shell[data-host="single"] > .sidebar,
+  .app-shell[data-host="single"] > #h1,
+  .app-shell[data-host="single"] > .workspace { display: none !important; }
+  .app-shell[data-host="single"] > .single-chat-shell { display: grid; }
+
+  /* ===== Modals (AgentSelector & Doc Preview) ===== */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 200;
+    background: rgba(0, 0, 0, 0.32); backdrop-filter: blur(3px);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    width: 100%; max-width: 480px;
+    background: var(--surface);
+    border: 1px solid var(--card-border);
+    border-radius: 14px;
+    box-shadow: var(--shadow-float);
+    overflow: hidden;
+  }
+  .modal-head {
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; font-weight: 600;
+  }
+  .agent-cols { display: grid; grid-template-columns: 150px 1fr; min-height: 300px; max-height: 380px; }
+  .agent-left { border-right: 1px solid var(--border); background: var(--sidebar-bg); padding: 6px; }
+  .agent-right { overflow-y: auto; padding: 8px 0; }
+  .ag-item {
+    width: 100%; padding: 7px 10px; border-radius: 7px; border: none; background: transparent;
+    text-align: left; cursor: pointer; font-family: var(--font-mono); font-size: 12.5px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .ag-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .sec-label { padding: 6px 14px 4px; font-size: 11px; font-weight: 600; color: var(--text-tertiary); }
+  .md-item {
+    width: 100%; padding: 7px 14px; border: none; background: transparent; text-align: left;
+    cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 12.5px;
+  }
+  .md-item:hover { background: var(--surface-hover); }
+  .md-item.selected { color: var(--accent); font-weight: 600; background: var(--accent-soft); }
+
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; z-index: 300;
+    padding: 9px 15px; border-radius: 10px; background: #1d1d1f; color: #fff;
+    font-size: 12.5px; box-shadow: var(--shadow-float);
+    opacity: 0; transform: translateY(6px); pointer-events: none; transition: 0.18s ease;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .t-card.st-running, .run-dot.running { animation: none; }
+  }
+</style>
+  <link rel="icon" href="data:,">
+  <style>
+#s-quick-handoff[hidden],
+#docDownload[hidden] {
+  display: none;
+}
+
+.group-pane-head {
+  padding-bottom: 10px;
+}
+
+.group-heading {
+  min-width: 0;
+}
+
+.group-heading .pane-title {
+  margin: 0 0 2px;
+}
+
+.group-muted {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.group-round-controls,
+.group-round-status,
+.group-card-title,
+.group-member-state,
+.group-files,
+.group-footer,
+.prototype-doc-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.group-round-controls {
+  flex-shrink: 0;
+}
+
+.group-round-select {
+  min-height: 34px;
+  padding: 0 6px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-ctrl);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.group-progress-button {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--card-border);
+  background: var(--surface);
+}
+
+.group-round-status {
+  min-height: 33px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.group-round-status .run-dot {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.group-round-status .group-file {
+  margin-left: auto;
+}
+
+.group-cards-scroll {
+  padding-top: 0;
+  padding-bottom: 14px;
+}
+
+.group-card {
+  gap: 10px;
+  cursor: default;
+}
+
+.group-card-title {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.group-card-title h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.group-count {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.group-members {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.group-member {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+}
+
+.group-member-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 39px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-ctrl);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.group-member-open:hover,
+.group-member-open.is-selected {
+  background: var(--accent-soft);
+}
+
+.group-member-open.is-selected {
+  border-color: var(--accent-border, var(--accent));
+}
+
+.group-member-open > span:last-child {
+  min-width: 0;
+}
+
+.group-member-open strong,
+.group-member-model {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-member-open strong {
+  font-size: 12px;
+}
+
+.group-member-model {
+  margin-top: 1px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.group-member-mark {
+  display: grid;
+  flex: 0 0 25px;
+  height: 25px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-subtle);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.group-member-state {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.group-member-state .group-muted {
+  font-size: 11px;
+}
+
+.group-observed {
+  padding: 2px 3px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--amber-soft, var(--surface-subtle));
+  color: var(--amber);
+  font-size: 11px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.group-file {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctrl);
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.group-file:hover {
+  border-color: var(--card-border-hover);
+  background: var(--accent-soft);
+}
+
+.group-file > span {
+  overflow-wrap: anywhere;
+}
+
+.group-file svg,
+.group-footer svg,
+.group-positive svg {
+  flex-shrink: 0;
+}
+
+.group-files {
+  align-items: stretch;
+  flex-wrap: wrap;
+}
+
+.group-positive {
+  color: var(--green);
+  font-size: 12px;
+}
+
+.group-dispute {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctrl);
+  background: var(--surface-subtle);
+}
+
+.group-dispute summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 37px;
+  padding: 7px 10px;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.group-dispute summary::-webkit-details-marker {
+  display: none;
+}
+
+.group-dispute summary::after {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  margin: 0 2px 3px 1px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  content: "";
+  transform: rotate(45deg);
+}
+
+.group-dispute[open] summary::after {
+  margin-bottom: -3px;
+  transform: rotate(225deg);
+}
+
+.group-dispute summary > span:last-child {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.group-issue-id {
+  color: var(--text-secondary);
+  font: 11px var(--font-mono);
+}
+
+.group-positions {
+  display: grid;
+  padding: 0 10px;
+}
+
+.group-position {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px 8px;
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.group-position p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.group-position-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.group-position .group-file {
+  min-height: 26px;
+  padding: 3px 6px;
+  font-size: 11px;
+}
+
+.group-source-proposals summary {
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.group-source-proposals .group-files {
+  margin-top: 7px;
+}
+
+.group-footer {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding: 10px 20px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--canvas);
+}
+
+.group-footer > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+}
+
+.group-source,
+.group-setup-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.group-source {
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctrl);
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.group-setup-slot {
+  display: flex;
+  flex: 1 1 140px;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.group-setup-slot .slot-card {
+  width: 100%;
+}
+
+.group-setup-slot strong {
+  overflow-wrap: anywhere;
+}
+
+.group-setup-slot input {
+  accent-color: var(--accent);
+}
+
+.group-topic-box {
+  padding: 12px 14px;
+}
+
+.group-topic-box label {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.group-topic-box .ab-input {
+  min-height: 80px;
+}
+
+.group-topic-box .ab-foot {
+  justify-content: flex-end;
+}
+
+.group-chat-empty {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.detail-pane[data-prototype-scene="group-chat"] .chat-agent {
+  overflow-wrap: anywhere;
+}
+
+.chat-agent.group-review-selected {
+  padding: 8px 10px;
+  border-radius: var(--radius-ctrl);
+  outline: 1px solid var(--accent);
+  background: var(--accent-soft);
+}
+
+.detail-pane[data-prototype-scene="group-chat"] .detail-title .m,
+#groupRunStatus,
+#s-quick-handoff .run-item-sub {
+  color: var(--text-secondary);
+}
+
+[data-theme="light"] #s-group-chat.active .run-item-title,
+[data-theme="light"] #s-quick-handoff.active .run-item-title {
+  color: #005bb9;
+}
+
+[data-theme="light"] .group-observed {
+  color: #8d4b00;
+}
+
+.group-attachment,
+.group-attachment-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.group-attachment-button {
+  position: relative;
+  flex-shrink: 0;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctrl);
+  background: var(--surface-subtle);
+  cursor: pointer;
+}
+
+.group-attachment-button input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+#groupAttachmentNames {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-attachment-button:focus-within,
+.group-progress-button:focus-visible,
+.group-member-open:focus-visible,
+.group-file:focus-visible,
+.group-dispute summary:focus-visible,
+.group-observed:focus-visible,
+.group-round-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.prototype-doc #docModalPath {
+  overflow-wrap: anywhere;
+}
+
+.prototype-doc .modal-head {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 900px) {
+  .proto-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    height: 74px;
+    padding: 0 9px;
+    overflow: hidden;
+  }
+
+  .proto-group {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .proto-group .proto-label {
+    display: none;
+  }
+
+  .proto-group .p-btn {
+    flex-shrink: 0;
+    padding-inline: 7px;
+  }
+
+  .proto-group > [data-scene="group-chat"] {
+    order: -1;
+  }
+
+  #demoBtn {
+    order: 1;
+  }
+
+  .stage {
+    height: calc(100dvh - 74px);
+  }
+}
+
+@container cards (max-width: 480px) {
+  .group-footer {
+    padding-inline: 14px;
+  }
+
+  .group-footer > button,
+  .group-progress-button,
+  .group-round-select,
+  .group-member-open {
+    min-height: 44px;
+  }
+
+  .group-handoff .group-file {
+    min-height: 40px;
+  }
+}
+
+@container cards (max-width: 357px) {
+  .group-member-state {
+    max-width: 103px;
+  }
+
+  .group-member-mark {
+    display: none;
+  }
+
+  .group-footer > button {
+    flex: 1 1 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group-card.st-running,
+  .group-round-status .run-dot.running,
+  #groupRunDot.running {
+    animation: none;
+  }
+}
+
+/* ===== 开大会：全员共用的群聊流 ===== */
+.g-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 16px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.g-members {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.g-member {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 2px 10px 2px 3px;
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.g-member.is-running { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.g-member.is-done { border-color: var(--green); }
+
+.g-flag {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--amber);
+}
+
+.g-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.g-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.g-avatar[data-agent="claude"] { background: var(--amber-soft); color: var(--amber); }
+.g-avatar[data-agent="gemini"] { background: var(--red-soft); color: var(--red); }
+
+.g-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px;
+  background: var(--canvas);
+}
+
+.g-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.g-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.g-msg.is-me { justify-content: flex-end; }
+
+.g-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  max-width: min(620px, 100%);
+}
+
+.g-msg.is-me .g-body { align-items: flex-end; }
+
+.g-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.g-meta span { color: var(--text-tertiary); font-size: 11.5px; }
+
+.g-bubble {
+  padding: 9px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.g-msg.is-me .g-bubble {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.g-attach {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.g-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+
+.g-chip.g-ok { border-color: var(--green); color: var(--green); }
+.g-chip.g-warn { border-color: var(--amber-border); color: var(--amber); }
+.g-chip.g-info { border-color: var(--accent); color: var(--accent); }
+
+.g-link {
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.g-mention {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.g-marker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  scroll-margin-top: 8px;
+}
+
+.g-marker > span {
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.g-marker-files {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.g-system { width: 100%; }
+
+.g-typing {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 38px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.g-typing span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+  animation: pulseDot 1.4s ease-in-out infinite;
+}
+
+.g-typing span:nth-child(2) { animation-delay: 0.2s; }
+.g-typing span:nth-child(3) { animation-delay: 0.4s; }
+.g-typing em { margin-left: 6px; font-style: normal; }
+
+.g-mention-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px 4px;
+}
+
+.g-detail-hint {
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+@media (max-width: 760px) {
+  .g-scroll { padding: 12px; }
+  .g-body { max-width: calc(100% - 38px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .g-typing span { animation: none; }
+}
+
+.g-status small { color: var(--text-tertiary); }
+
+.g-topic {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.g-topic-open {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.g-topic-open span { flex-shrink: 0; color: var(--text-tertiary); }
+.g-topic-open strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+
+.g-quick button {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-ctrl);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.g-receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+
+.g-receipt-last {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ===== 极简收敛：少线条、少标签，一次只强调一件事 ===== */
+.g-bar {
+  gap: 4px;
+  padding: 8px 18px 10px;
+  border-bottom: 0;
+  background: var(--canvas);
+}
+
+.g-status { min-height: 28px; gap: 10px; }
+.g-status strong { font-weight: 600; }
+
+.g-avatars {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.g-mini {
+  position: relative;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.g-mini.is-running { border-color: var(--accent); }
+.g-mini.is-done { border-color: var(--green); }
+.g-mini .g-avatar { width: 24px; height: 24px; font-size: 10px; }
+
+.g-flag-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+
+.g-topic-open { color: var(--text-secondary); }
+.g-topic-open strong { color: var(--text); }
+
+.g-scroll { padding: 8px 18px 18px; }
+.g-stream { gap: 16px; }
+
+.g-bubble {
+  border: 0;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.g-msg.is-me .g-bubble {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: none;
+}
+
+.g-msg.is-me .g-mention { color: #fff; text-decoration: underline; }
+
+.g-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  padding: 0 4px;
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+}
+
+.g-foot .g-link { padding: 0; font-size: 11.5px; color: var(--text-secondary); }
+.g-foot .g-link:hover { color: var(--accent); }
+.g-stance.g-ok { color: var(--green); }
+.g-stance.g-warn { color: var(--amber); }
+.g-stance.g-info { color: var(--accent); }
+.g-note-state { color: var(--text-tertiary); }
+
+.g-marker > span {
+  background: none;
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+}
+
+.g-marker-files .g-link { font-size: 11.5px; color: var(--text-secondary); }
+
+.g-round-fold,
+.g-meeting-fold {
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.g-round-fold > summary,
+.g-meeting-fold > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 11px 14px;
+  font-size: 13px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.g-round-fold > summary::-webkit-details-marker,
+.g-meeting-fold > summary::-webkit-details-marker { display: none; }
+
+.g-round-fold > summary::after,
+.g-meeting-fold > summary::after {
+  content: "›";
+  margin-left: auto;
+  color: var(--text-tertiary);
+  transition: transform 0.15s ease;
+}
+
+.g-round-fold[open] > summary::after,
+.g-meeting-fold[open] > summary::after { transform: rotate(90deg); }
+
+.g-round-fold > summary span,
+.g-meeting-fold > summary span { color: var(--text-secondary); font-size: 12px; }
+
+.g-fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 14px 16px;
+  background: var(--canvas);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+
+.g-quick-run {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.g-quick-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.g-quick-head h2 { margin: 0; font-size: 15px; }
+.g-quick-head span { color: var(--text-secondary); font-size: 12px; }
+
+.g-steps { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+
+.g-steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  border-top: 1px solid var(--border);
+  color: var(--text-tertiary);
+  font-size: 13px;
+}
+
+.g-steps li:first-child { border-top: 0; }
+.g-steps li.is-run { color: var(--text); font-weight: 600; }
+
+.g-step-no {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--surface-hover);
+  font-size: 11px;
+}
+
+.g-steps li.is-run .g-step-no { background: var(--accent); color: #fff; }
+.g-step-state { margin-left: auto; font-size: 12px; font-weight: 400; }
+
+.group-footer {
+  justify-content: center;
+  padding: 10px 18px;
+  background: var(--canvas);
+}
+
+.group-footer .btn-primary,
+.group-footer .btn-secondary { min-width: 140px; }
+
+.g-mention-row { padding: 0 2px 2px; font-size: 11.5px; }
+.g-mention-row .group-muted { font-size: 11.5px; color: var(--text-tertiary); }
+
+/* ===== 流程位置条：提案 → 互评 → 对齐 → 计划 → 实现 ===== */
+.g-flow {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.g-flow li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 6px;
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+}
+
+.g-flow li + li::before {
+  content: "";
+  flex: 1;
+  height: 1px;
+  margin-right: 6px;
+  background: var(--border);
+}
+
+.g-flow li i {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.g-flow li.is-done { color: var(--text-secondary); }
+.g-flow li.is-done i { background: var(--green); }
+.g-flow li.is-done + li::before,
+.g-flow li.is-now::before { background: var(--green); }
+.g-flow li.is-now { color: var(--text); font-weight: 600; }
+.g-flow li.is-now i { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.g-flow li:first-child { flex: 0 0 auto; }
+
+/* ===== 出处核验、长消息折叠 ===== */
+.g-evidence.g-ok { color: var(--green); }
+.g-evidence.g-warn { color: var(--amber); font-weight: 600; }
+
+.g-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+}
+
+.g-clamp.is-open { display: block; overflow: visible; }
+.g-more { align-self: flex-start; padding: 0 4px; font-size: 11.5px; }
+
+/* ===== 共识与分歧：去掉粗边框 ===== */
+.g-system .t-card {
+  border: 0;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.g-system .group-dispute {
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+}
+
+.g-system .group-dispute:first-of-type { border-top: 0; }
+
+.g-bubble .g-more { display: block; margin-top: 4px; padding: 0; }
+</style>
+  <style>
+/* ===== 需求理解（快速模式 / 开大会 之前的可选对话） ===== */
+#s-req-chat[hidden] {
+  display: none;
+}
+
+.req-setup-note {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.req-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.req-doc.is-stale {
+  border-color: var(--amber-border);
+}
+
+.req-doc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.req-doc-head strong {
+  font-size: 14px;
+}
+
+.req-doc-head [hidden] {
+  display: none;
+}
+
+.req-doc-body {
+  width: 100%;
+  min-height: 280px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--code-bg);
+  color: var(--text);
+  font: 12.5px/1.7 var(--font-mono);
+  resize: vertical;
+  outline: none;
+}
+
+.req-doc-body:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.req-doc-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.req-doc-links {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.req-doc-links .g-link.is-strong {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.req-handoff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.req-handoff > span {
+  margin-right: auto;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.req-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.req-actions button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.g-bubble strong {
+  font-weight: 650;
+}
+
+.g-body .chat-tool {
+  max-width: 100%;
+}
+
+/* 快速模式 / 开大会 新建页里的「先做需求理解」选项 */
+.req-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 14px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.req-opt.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.req-opt-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.req-opt-main input {
+  margin: 3px 0 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.req-opt-main span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.req-opt-main strong {
+  font-size: 13.5px;
+}
+
+.req-opt-main small {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.req-opt-help {
+  padding-left: 26px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.req-opt-help summary {
+  width: fit-content;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.req-opt-help p {
+  margin: 6px 0 0;
+  line-height: 1.65;
+}
+
+.req-handoff .g-link {
+  padding: 4px 6px;
+}
+</style>
+</head>
+<body data-theme="light">
+
+<!-- Slim Prototype Bar (Simulation controls kept strictly OUTSIDE product chrome) -->
+<div class="proto-bar">
+  <div class="proto-group">
+    <span class="proto-label">预览视图</span>
+    <button class="p-btn" data-scene="single-chat">普通单聊（入口）</button>
+    <button class="p-btn active" data-scene="quick-review">快速模式（运行详情）</button>
+    <button class="p-btn" data-scene="quick-start">新建快速任务</button>
+    <button class="p-btn" data-scene="group-chat">开大会</button>
+    <button class="p-btn" data-scene="req-chat">需求理解</button>
+  </div>
+  <div class="proto-group">
+    <button class="p-btn demo" id="demoBtn" onclick="state.scene === 'group-chat' ? restartGroupDemo() : state.scene === 'req-chat' ? reqToggleDemo() : toggleDemo()">▶ 演示步骤自动推进</button>
+    <span class="proto-label" style="margin-left:8px;">设备</span>
+    <button class="p-btn active" data-vp="desktop">桌面</button>
+    <button class="p-btn" data-vp="idea">IDEA（左缘可拖宽）</button>
+    <button class="p-btn" data-vp="phone">手机（两层）</button>
+    <button class="p-btn" id="themeBtn" onclick="toggleTheme()">🌙 深色</button>
+  </div>
+</div>
+
+<div class="stage" id="stage" data-viewport="desktop">
+  <div class="device" id="device" data-viewport="desktop">
+    <div class="idea-resize" id="ideaResize" title="拖动调整 IDEA 工具窗口宽度"></div>
+
+    <!-- IDEA Compact Toolbar (Reused IdeaWorkbench) -->
+    <div class="idea-chrome">
+      <button class="ghost-btn" id="ideaBackBtn" onclick="toggleSingleHost()">← 单聊</button>
+      <span class="idea-title">idea-ai-agent</span>
+      <span class="mono" style="font-size:11px; color:var(--text-tertiary);" id="ideaWidthLabel"></span>
+      <button class="icon-btn" title="新建协作" onclick="switchScene('quick-start')">＋</button>
+      <button class="icon-btn" id="ideaHistoryBtn" title="运行列表" onclick="toggleSidebar()">☰</button>
+    </div>
+
+    <div class="phone-notch"><span>9:41</span><span>5G ▮▮▮</span></div>
+
+    <div class="app-shell" id="appShell" data-sb="open" data-narrow="0" data-host="collab">
+      <!-- Scene 0: Untouched Single-Chat Workspace -->
+      <section class="single-chat-shell" id="singleChatShell"></section>
+
+      <!-- Left Pane: Minimalist Run List -->
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-full" style="display:flex; flex-direction:column; flex:1; min-height:0;">
+          <div class="sb-top">
+            <button class="ghost-btn" onclick="switchScene('single-chat')">← 返回单聊</button>
+            <button class="icon-btn" title="收起列表" onclick="toggleSidebar(false)">‹</button>
+          </div>
+          <div class="sb-new">
+            <button class="new-run-btn" onclick="switchScene('quick-start')">＋ 新建协作任务</button>
+          </div>
+          <div class="run-list">
+            <button class="run-item" id="s-req-chat" hidden onclick="switchScene('req-chat')">
+              <span class="run-dot wait" id="reqRunDot"></span>
+              <div class="run-item-body">
+                <div class="run-item-title" id="reqRunTitle"></div>
+                <div class="run-item-sub" id="reqRunStatus"></div>
+              </div>
+            </button>
+            <button class="run-item active" id="s-quick-review" onclick="switchScene('quick-review')">
+              <span class="run-dot wait" id="quickRunDot"></span>
+              <div class="run-item-body">
+                <div class="run-item-title">修复 Gemini 中转密钥脱敏</div>
+                <div class="run-item-sub" id="quickRunSub">快速 · 2 项待你拍板</div>
+              </div>
+            </button>
+            <button class="run-item" id="s-group-chat" onclick="switchScene('group-chat')">
+              <span class="run-dot wait" id="groupRunDot"></span>
+              <div class="run-item-body">
+                <div class="run-item-title" id="groupRunTitle"></div>
+                <div class="run-item-sub" id="groupRunStatus"></div>
+              </div>
+            </button>
+            <button class="run-item" id="s-quick-handoff" hidden onclick="switchScene('quick-handoff')">
+              <span class="run-dot"></span>
+              <div class="run-item-body">
+                <div class="run-item-title" id="handoffRunTitle"></div>
+                <div class="run-item-sub" id="handoffRunSub">快速 · 由会议交接</div>
+              </div>
+            </button>
+          </div>
+          <div class="sb-foot">
+            <span>idea-ai-agent</span>
+            <button class="ghost-btn" style="padding:3px 6px; font-size:11.5px;" onclick="switchScene('quick-start')">模板管理</button>
+          </div>
+        </div>
+        <div class="sidebar-rail">
+          <button class="icon-btn" title="展开列表" onclick="toggleSidebar(true)">›</button>
+          <button class="icon-btn" title="返回单聊" onclick="switchScene('single-chat')">←</button>
+          <button class="icon-btn" title="新建" onclick="switchScene('quick-start')">＋</button>
+        </div>
+      </aside>
+
+      <div class="split-handle" id="h1" tabindex="0" aria-label="调整运行列表宽度"></div>
+      <div class="drawer-scrim" onclick="toggleSidebar(false)"></div>
+
+      <!-- Center (Cards) + Right (Reused Conversation) -->
+      <section class="workspace" id="workspace" data-mode="split" data-level="cards" data-detail="open" data-single="0">
+        <div class="cards-pane" id="cardsPane"></div>
+        <div class="split-handle" id="h2" tabindex="0" aria-label="调整卡片与对话宽度"></div>
+        <aside class="detail-pane" id="detailPane"></aside>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- Reused Two-Column AgentSelector Modal -->
+<div class="modal-backdrop" id="slotModal" onclick="if(event.target===this)closeSlotModal()">
+  <div class="modal">
+    <div class="modal-head">
+      <span id="slotModalTitle">选择模型</span>
+      <button class="ghost-btn" onclick="closeSlotModal()">完成</button>
+    </div>
+    <div class="agent-cols" id="agentMenuBody"></div>
+  </div>
+</div>
+
+<!-- Quiet Document / Diff Preview Modal (Reused FileViewer / GitDiffViewer) -->
+<div class="modal-backdrop" id="docModal" onclick="if(event.target===this)closeDocModal()">
+  <div class="modal prototype-doc" role="dialog" aria-modal="true" aria-labelledby="docModalTitle" style="max-width:580px;">
+    <div class="modal-head">
+      <span class="mono" id="docModalTitle">01-impl.md</span>
+      <div class="prototype-doc-actions">
+        <button class="ghost-btn" id="docDownload" hidden>下载 Markdown</button>
+        <button class="ghost-btn" id="docClose" onclick="closeDocModal()">关闭</button>
+      </div>
+    </div>
+    <div style="padding:14px 16px;">
+      <div class="mono" style="font-size:11.5px; color:var(--text-tertiary); margin-bottom:8px;" id="docModalPath"></div>
+      <pre style="margin:0; padding:12px; border-radius:10px; background:var(--code-bg); border:1px solid var(--border); font-family:var(--font-mono); font-size:12px; max-height:360px; overflow:auto; white-space:pre-wrap;" id="docModalBody"></pre>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const GROUP_TITLE = "协作记录的存储与迁移";
+const GROUP_TOPIC = "为「开大会」设计记录存储方案。沿用现有会话数据，旧项目升级后须能正常读取，后台重启后可继续讨论。";
+const GROUP_MEMBERS = [
+  { agent: "codex", model: "gpt-5.4", effort: "high" },
+  { agent: "claude", model: "claude-opus-4-6", effort: "high" },
+  { agent: "gemini", model: "gemini-2.5-pro", effort: "high" },
+];
+const GROUP_PROPOSALS = [
+  {
+    summary: "复用现有会话库，项目内保留交接文档。",
+    body: "我建议在现有会话库增加会议状态。每个成员的提交和轮次进度一起保存，后台重启时能判断哪些成员需要继续。交接文档仍放在项目内，原生工具可以直接读取。\n\n具体做法分三步：第一，会议、轮次、成员提交三张表放进现有会话库，沿用已有的幂等迁移入口，旧项目升级时只补缺的表和列，不删表重建。第二，成员交卷时先写项目内文件，再把状态改为已提交；重启后以文件为准补齐状态。第三，清理只按本次会议的运行范围执行，已有会话不受影响。\n\n需要补的测试：缺列的旧库能正常读写、重复迁移不报错、文件已写好但状态没更新时重启能恢复。",
+    source: "runtime/server/internal/collab/store.go",
+  },
+  {
+    summary: "复用会话库，加一条文档写入与状态提交顺序。",
+    body: "我查了现有的交接文件写入。文件写成功后才把成员标为已提交，重启时也要能分辨文件已经写好但状态还没更新的情况。这样不会把一份交接漏掉。",
+    source: "runtime/server/internal/collab/handoff_docs.go",
+  },
+  {
+    summary: "建议给会议记录单独建库，独立管理它的生命周期。",
+    body: "我倾向于单独保存会议状态，避免会议记录和已有会话共用清理规则。代价是需要额外处理新库的迁移与恢复，尤其是启动过程中两个库存活状态不一致时。",
+    source: "runtime/server/internal/session/manager_db.go",
+  },
+];
+const GROUP_REVIEWS = [
+  {
+    agree: "检查了现有迁移入口。旧项目应能重复运行迁移，已有会话需要保留。剩余风险是缺列的旧库能否正常启动。",
+    first: "优先复用会话库。清理边界可以通过独立的会议记录表管理，新数据库会增加启动与恢复路径。",
+    later: "同意复用会话库并用独立的会议表管理清理范围。重启恢复仍需要覆盖文件已存在、成员状态未更新的用例。",
+  },
+  {
+    agree: "核对了项目内文件写入流程。每个成员的交接文件应先写成功，再更新提交状态。剩余风险是写入后立即中断。",
+    first: "我支持复用会话库，同时希望在测试中覆盖落盘和提交状态之间的中断。",
+    later: "同意在这次实施里补旧库迁移和写入中断两项回归。首次启动时的迁移日志仍需明确显示失败原因。",
+  },
+  {
+    agree: "检查了会话清理入口。清理必须按运行范围执行。剩余风险是旧会话被误纳入清理范围。",
+    first: "建议独立库。若继续使用现有库，需要说明会议材料的清理范围和回归用例。",
+    later: "接受复用会话库。只按本次会议记录和文档范围清理，并加入已有会话保留的测试用例。",
+  },
+];
+const groupSetup = { members: GROUP_MEMBERS.map(member => ({ ...member })), author: 1, topic: GROUP_TOPIC, modified: false };
+let group;
+let groupTimer;
+let groupDemoID = 0;
+
+function groupIcon(name, size = 16) {
+  const paths = {
+    file: '<path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10Z"/><path d="M13 3v7h7M8 14h8m-8 3h6"/>',
+    arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    refresh: '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 8a7 7 0 0 1 11.7-2.1L20 9m-16 6 2.7 3.1A7 7 0 0 0 18.4 16"/>',
+    clip: '<path d="m20 11-8.2 8.2a4.5 4.5 0 0 1-6.4-6.4l9.2-9.2a3 3 0 0 1 4.2 4.2l-9.2 9.2a1.5 1.5 0 0 1-2.1-2.1l8.5-8.5"/>',
+  };
+  return '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths[name] + '</svg>';
+}
+
+function groupMemberName(member) {
+  const names = { codex: "Codex", claude: "Claude", gemini: "Gemini" };
+  const matchingMembers = group.members.filter(item => item.agent === member.agent);
+  const number = matchingMembers.indexOf(member) + 1;
+  return names[member.agent] + (matchingMembers.length > 1 ? " " + number : "");
+}
+
+function roundFolder(round) {
+  return "第" + String(round.number).padStart(2, "0") + "轮";
+}
+
+function groupRound() {
+  return group.rounds[group.view - 1];
+}
+
+function activeGroupRound() {
+  return group.rounds.at(-1);
+}
+
+function registerGroupDoc(file, body, round) {
+  const key = group.id + "/" + (round ? roundFolder(round) + "/" : "") + file;
+  DOCS[key] = { name: file.split("/").at(-1), path: ".mindfs/runs/" + key, body };
+  return key;
+}
+
+function groupFileButton(key, label) {
+  const doc = DOCS[key];
+  return '<button type="button" class="group-file" data-doc="' + escapeHtml(key) + '" onclick="openDoc(this.dataset.doc)">' +
+    groupIcon("file", 15) + '<span>' + escapeHtml(label || doc.name) + '</span></button>';
+}
+
+function downloadPrototypeDoc(doc) {
+  const url = URL.createObjectURL(new Blob([doc.body], { type: "text/markdown;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = doc.name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+function makeGroupRound(number, inputs) {
+  const round = { number, inputs, phase: number === 1 ? "proposal" : "review", paused: false, members: [], notes: [], noteDraft: "" };
+  round.discussionOpen = {};
+  round.members = group.members.map((member, index) => {
+    const streamKey = "group-" + group.id + "-" + number + "-" + index;
+    STREAMS[streamKey] = {
+      title: groupMemberName(member) + " · 第 " + number + " 轮",
+      ...member,
+      mode: "只读",
+      activity: number === 1 ? "准备独立提案" : "准备互评",
+      events: [],
+    };
+    return { streamKey, member, proposal: null, review: null, inspectedOtherDraft: false };
+  });
+  return round;
+}
+
+function initGroupPrototype() {
+  resetGroup(GROUP_TOPIC, GROUP_MEMBERS, 1, true);
+}
+
+function resetGroup(topic, members, author, completed) {
+  clearTimeout(groupTimer);
+  groupTimer = null;
+  const title = topic === GROUP_TOPIC ? GROUP_TITLE : topic.split("\n")[0];
+  group = {
+    id: "run-043-demo-" + (++groupDemoID),
+    title, topic, members: members.map(member => ({ ...member })), author,
+    view: 1, rounds: [], attachments: [], plan: null,
+  };
+  group.topicDoc = registerGroupDoc("00-会议议题.md", "# 会议议题\n\n" + topic + "\n");
+  const round = makeGroupRound(1, [group.topicDoc]);
+  group.rounds.push(round);
+  if (completed) {
+    round.members.forEach((entry, index) => {
+      deliverProposal(round, entry, index);
+      deliverReview(round, entry, index);
+    });
+    finishGroupRound(round);
+  }
+}
+
+function deliverProposal(round, entry, index) {
+  const { summary, body, source } = GROUP_PROPOSALS[index];
+  const name = groupMemberName(entry.member);
+  entry.proposal = registerGroupDoc("01-独立提案/" + name + ".md", "# " + name + " 的独立提案\n\n" + body + "\n\n依据：" + source + "\n", round);
+  entry.summary = summary;
+  entry.body = body;
+  entry.source = source;
+  const stream = STREAMS[entry.streamKey];
+  stream.docKey = entry.proposal;
+  stream.activity = "独立提案已落盘";
+  stream.events.push(
+    { kind: "tool", name: "read_file · " + source, out: "检查现有读写与恢复流程。" },
+    { kind: "agent", text: body + "\n\n阶段交付路径：" + DOCS[entry.proposal].path },
+  );
+  if (index === 2) {
+    entry.inspectedOtherDraft = true;
+    stream.events.push({
+      kind: "tool", name: "read_file · " + DOCS[round.members[0].proposal].path,
+      out: "盲评期间读取了其他成员的草案。此条记录供作者判断该草案是否采信。",
+    });
+  }
+}
+
+function deliverReview(round, entry, index) {
+  const review = GROUP_REVIEWS[index];
+  const name = groupMemberName(entry.member);
+  const position = round.number === 1 ? review.first : review.later;
+  entry.agreement = review.agree;
+  entry.position = position;
+  entry.review = registerGroupDoc("02-互评/" + name + ".md", "# " + name + " 的互评\n\n## C1 旧库升级\n" + review.agree + "\n\n## D1 会议记录的存储位置\n" + position + "\n", round);
+  const stream = STREAMS[entry.streamKey];
+  stream.docKey = entry.review;
+  stream.activity = "本轮互评已落盘";
+  if (round.number > 1) {
+    stream.events.push({
+      kind: "tool",
+      name: "读取上一轮交接材料",
+      out: round.inputs.map(key => DOCS[key].path).join("\n"),
+    });
+  }
+  stream.events.push({ kind: "agent", groupReview: true, text: review.agree + "\n\n" + position + "\n\n阶段交付路径：" + DOCS[entry.review].path });
+}
+
+function finishGroupRound(round) {
+  round.phase = "ready";
+  round.paused = false;
+  round.aligned = round.number > 1 && round.members.every(entry => entry.review);
+  const opinions = (field) => round.members.map(entry => {
+    const value = entry[field] || (entry.proposal ? "已提交独立提案，本轮互评未提交。" : "本轮未提交。");
+    const reference = entry.review || entry.proposal;
+    return "- " + groupMemberName(entry.member) + "：" + value + (reference ? "\n  出处：" + DOCS[reference].path : "");
+  }).join("\n");
+  round.handoff = registerGroupDoc("03-共识与分歧.md",
+    "# 第 " + round.number + " 轮共识与分歧\n\n## C1 旧库升级\n" + opinions("agreement") +
+    "\n\n## D1 会议记录的存储位置 · " + (round.aligned ? "已对齐" : "待讨论") + "\n" + opinions("position") + "\n", round);
+}
+
+function advanceGroupRound() {
+  groupTimer = null;
+  const round = activeGroupRound();
+  if (round.paused || round.phase === "ready") return;
+  const isProposal = round.phase === "proposal";
+  const index = round.members.findIndex(entry => !entry[isProposal ? "proposal" : "review"]);
+  if (isProposal) deliverProposal(round, round.members[index], index);
+  else deliverReview(round, round.members[index], index);
+  const complete = index === round.members.length - 1;
+  if (complete && isProposal) round.phase = "review";
+  if (complete && !isProposal) finishGroupRound(round);
+  if (state.scene === "group-chat") {
+    const input = $("abInput");
+    const selection = input && document.activeElement === input && [input.selectionStart, input.selectionEnd];
+    render();
+    if (selection) {
+      $("abInput").focus({ preventScroll: true });
+      $("abInput").setSelectionRange(...selection);
+    }
+  } else updateGroupSidebar();
+  scheduleGroupProgress();
+}
+
+function scheduleGroupProgress() {
+  const round = activeGroupRound();
+  if (groupTimer || round.paused || round.phase === "ready") return;
+  groupTimer = setTimeout(advanceGroupRound, 1050);
+}
+
+function restartGroupDemo() {
+  resetGroup(GROUP_TOPIC, GROUP_MEMBERS, 1, false);
+  switchScene("group-chat");
+  scheduleGroupProgress();
+}
+
+function startGroupPrototype() {
+  const topic = groupSetup.topic.trim();
+  if (!topic) { $("groupTopic").focus(); return; }
+  if (state.newRun.groupHandoff) {
+    state.newRun.groupHandoff = null;
+    resetGroup(topic, groupSetup.members, groupSetup.author, false);
+    reqMarkHanded("开大会", "group-chat");
+    groupSetup.topic = GROUP_TOPIC;
+    switchScene("group-chat");
+    scheduleGroupProgress();
+    return;
+  }
+  if (state.newRun.prep.group) { startReqPrototype(topic, "group"); return; }
+  resetGroup(topic, groupSetup.members, groupSetup.author, false);
+  switchScene("group-chat");
+  scheduleGroupProgress();
+}
+
+function selectGroupStream() {
+  const round = groupRound();
+  if (state.sel === group.plan?.streamKey && group.view === group.rounds.length) return;
+  if (!round.members.some(entry => entry.streamKey === state.sel)) state.sel = round.members[group.author].streamKey;
+}
+
+function viewGroupRound(number) {
+  const fold = document.getElementById("g-fold-" + number);
+  if (fold) { fold.open = true; fold.scrollIntoView({ block: "start" }); return; }
+  const marker = document.getElementById("g-round-" + number);
+  if (marker) marker.scrollIntoView({ block: "start" });
+}
+
+function checkGroupProgress() {
+  const round = activeGroupRound();
+  if (round.phase === "ready") {
+    showToast("本轮已交接，等你决定下一步");
+    return;
+  }
+  if (round.paused) {
+    round.paused = false;
+    render();
+    scheduleGroupProgress();
+    showToast("已恢复当前阶段");
+    return;
+  }
+  scheduleGroupProgress();
+  showToast("当前阶段正在推进");
+}
+
+function openGroupSupplement() {
+  const input = $("abInput");
+  if (input) input.focus();
+}
+
+function setGroupAttachments(input) {
+  group.attachments = Array.from(input.files, file => file.name);
+  $("groupAttachmentNames").textContent = group.attachments.join("、");
+}
+
+function saveGroupSupplement(text) {
+  const round = activeGroupRound();
+  if (group.plan?.confirmed) return;
+  clearTimeout(groupTimer);
+  groupTimer = null;
+  if (round.phase !== "ready") round.paused = true;
+  if (group.plan) group.plan = null;
+  const attachmentNames = group.attachments;
+  group.attachments = [];
+  round.notes.push({ text, attachments: attachmentNames });
+  round.noteDraft = "";
+  round.chat = round.chat || [];
+  const after = groupDelivered(round).length;
+  const target = round.members.find(entry => text.includes("@" + groupMemberName(entry.member)));
+  const item = { text, attachments: attachmentNames, after };
+  if (target) {
+    const name = groupMemberName(target.member);
+    item.entry = target;
+    item.reply = "我重新核对了 " + target.source + "，这部分在我的提案里没有变化。若你想换一种做法，请补充材料，我会在下一轮按新材料重新评估。";
+    item.doc = registerGroupDoc("04-补充答复/" + name + ".md", "# " + name + " 对作者点名的答复\n\n问：" + text + "\n\n答：" + item.reply + "\n", round);
+    round.replies = round.replies || [];
+    round.replies.push(item.doc);
+    STREAMS[target.streamKey].events.push({ kind: "user", text }, { kind: "agent", text: item.reply + "\n\n阶段交付路径：" + DOCS[item.doc].path });
+  } else {
+    round.members.forEach(entry => STREAMS[entry.streamKey].events.push({ kind: "user", text: [text, attachmentNames.join("、")].filter(Boolean).join("\n") }));
+  }
+  round.chat.push(item);
+  round.supplement = registerGroupDoc("04-作者补充.md", "# 作者补充\n\n" + round.notes.map(note =>
+    note.text + (note.attachments.length ? "\n\n附件：" + note.attachments.map(name => "附件/" + name).join("、") : "")).join("\n\n---\n\n") + "\n", round);
+  render();
+  showToast(target ? "已点名 " + groupMemberName(target.member) + "，答复已落盘" : "已保存 04-作者补充.md");
+}
+
+function startNextGroupRound() {
+  const current = activeGroupRound();
+  if (current.phase !== "ready" && !(current.paused && current.supplement)) return;
+  if (current.phase !== "ready") finishGroupRound(current);
+  const inputs = [group.topicDoc, current.handoff, current.supplement, ...(current.replies || [])].filter(Boolean);
+  const first = group.rounds[0];
+  inputs.push(...first.members.map(entry => entry.proposal).filter(Boolean));
+  const next = makeGroupRound(current.number + 1, inputs);
+  group.plan = null;
+  group.attachments = [];
+  group.rounds.push(next);
+  group.view = next.number;
+  state.cardsScroll = 0;
+  state.level = "cards";
+  selectGroupStream();
+  render();
+  scheduleGroupProgress();
+}
+
+function writeGroupPlan() {
+  const round = activeGroupRound();
+  if (!round.aligned) return;
+  if (group.plan) { openDoc(group.plan.key); return; }
+  const lead = group.members[group.author];
+  const leadName = groupMemberName(lead);
+  const supplements = group.rounds.filter(item => item.supplement);
+  const notes = supplements.flatMap(item => item.notes).map(note => note.text).filter(Boolean);
+  const sources = [round.handoff, ...supplements.map(item => item.supplement)];
+  const body = "# " + group.title + "\n\n## 目标\n" + group.topic +
+    "\n\n## 实施计划\n1. 在现有会话库添加会议、轮次与成员提交记录。\n2. 先写项目内交接文件，再更新提交状态。后台重启后按已有文件和状态恢复。\n3. 清理按会议运行范围执行，保留已有会话。\n\n" +
+    "## 验收\n- 旧库可重复迁移，已有会话可读。\n- 模拟文件已写、提交状态尚未更新的中断，并验证恢复。\n- 验证只清理指定会议的相关记录。\n\n" +
+    (notes.length ? "## 作者补充\n" + notes.join("\n\n") + "\n\n" : "") +
+    "## 共识与分歧\nD1 已对齐，采用现有会话库。\n\n" +
+    "## 交接依据\n" + sources.map(key => "- " + DOCS[key].path).join("\n") +
+    "\n\n## 成员核对\n" + group.members.filter(member => member !== lead).map(member => "- " + groupMemberName(member) + "：已确认").join("\n") + "\n";
+  const key = registerGroupDoc("05-正式计划.md", body);
+  const streamKey = "group-" + group.id + "-plan";
+  STREAMS[streamKey] = {
+    ...lead, title: leadName + " · 正式计划", mode: "只读", activity: "正式计划已落盘，待你确认", docKey: key,
+    events: [{ kind: "agent", text: "我已把这轮同意的存储方式、迁移要求和恢复用例整理成计划。旧会话保留和文件写入中断都列入了验收。\n\n阶段交付路径：" + DOCS[key].path }],
+  };
+  group.plan = { key, streamKey, confirmed: false };
+  state.sel = streamKey;
+  render();
+  openDoc(key);
+}
+
+function confirmGroupPlan() {
+  if (!group.plan || group.plan.confirmed) return;
+  group.plan.confirmed = true;
+  STREAMS[group.plan.streamKey].activity = "正式计划已确认";
+  render();
+  showToast("正式计划已确认");
+}
+
+function handoffGroupPlan() {
+  const plan = group.plan;
+  if (!plan?.confirmed) return;
+  state.newRun.mode = "quick";
+  state.newRun.handoff = { key: plan.key, title: group.title, from: "开大会" };
+  state.newRun.task = DOCS[plan.key].body;
+  switchScene("quick-start");
+}
+
+function renderHandoffSource() {
+  const handoff = state.newRun.handoff;
+  if (!handoff) return "";
+  return '<div class="group-source"><div><strong>来自' + (handoff.from || "开大会") + '</strong><div class="group-muted">将作为快速模式的 00-任务说明.md</div></div>' + groupFileButton(handoff.key) + '</div>';
+}
+
+function startQuickPrototype() {
+  const handoff = state.newRun.handoff;
+  if (!handoff && state.newRun.prep.quick) { startReqPrototype(state.newRun.task, "quick"); return; }
+  if (!handoff) {
+    switchScene("quick-review");
+    toggleDemo();
+    return;
+  }
+  const body = state.newRun.task;
+  const key = "quick-handoff-task";
+  DOCS[key] = { name: "00-任务说明.md", path: ".mindfs/runs/run-044-demo/00-任务说明.md", body };
+  const from = handoff.from || "开大会";
+  state.handoffQuickRun = { title: handoff.title, key, from };
+  if (from === "需求理解") reqMarkHanded("快速模式", "quick-handoff");
+  STREAMS["quick-handoff"] = {
+    ...state.newRun.members[0], title: "快速模式 · 主模型实现", mode: "沿用 Agent 配置", activity: "已接收" + (from === "需求理解" ? "需求确认文档" : "会议正式计划"),
+    events: [{ kind: "user", text: body }],
+  };
+  state.newRun.handoff = null;
+  state.newRun.task = DEFAULT_QUICK_TASK;
+  switchScene("quick-handoff");
+}
+
+function renderHandoffQuickRun() {
+  const run = state.handoffQuickRun;
+  return '<header class="pane-head"><div class="pane-head-left">' +
+    '<button class="icon-btn hamburger" type="button" aria-label="运行列表" onclick="toggleSidebar(true)">' + groupIcon("menu") + '</button>' +
+    '<span class="pane-title">' + escapeHtml(run.title) + '</span></div>' + reqHistoryButton("quick-handoff") + '<span class="pane-sub">快速模式</span></header>' +
+    '<div class="cards-scroll"><section class="t-card group-card">' +
+      '<div class="group-card-title"><h2>主模型实现</h2><span class="group-muted">任务已接收</span></div>' +
+      '<div class="group-source"><span>' + (run.from === "需求理解" ? "需求确认文档" : "会议正式计划") + '已写入本次任务说明</span>' + groupFileButton(run.key) + '</div>' +
+    '</section></div>';
+}
+
+function renderGroupSetup() {
+  const editor = groupSetup;
+  const source = state.newRun.groupHandoff;
+  return (source ? '<div class="group-source"><div><strong>来自' + source.from + '</strong><div class="group-muted">将作为会议议题 00-会议议题.md，下面可以继续修改</div></div>' + groupFileButton(source.key) + '</div>' : "") + `
+    <div class="group-setup-heading"><strong>会议成员</strong><span class="group-muted">全局模板 · 三方讨论</span></div>
+    <div class="slot-row">
+      ${editor.members.map((member, index) => `
+        <div class="group-setup-slot">
+          <button class="slot-card" type="button" onclick="openSlotPicker(${index})">
+            <span class="group-muted">成员 ${index + 1} · 只读</span>
+            <strong>${escapeHtml(member.agent)} / ${escapeHtml(member.model)}</strong>
+            <span class="group-muted">思考强度 ${escapeHtml(member.effort)}</span>
+          </button>
+          <label><input type="radio" name="group-author" ${index === editor.author ? "checked" : ""} onchange="groupSetup.author=${index}"> 正式计划主笔</label>
+        </div>`).join("")}
+    </div>
+    ${source ? "" : renderReqPrep("group")}
+    <div class="ab-box group-topic-box">
+      <label for="groupTopic">会议议题</label>
+      <textarea class="ab-input" id="groupTopic" ${source ? 'style="min-height:240px"' : ""} oninput="groupSetup.topic=this.value">${escapeHtml(editor.topic)}</textarea>
+      <div class="ab-foot"><button class="btn-primary" type="button" onclick="startGroupPrototype()">${state.newRun.prep.group && !source ? "开始需求理解" : "开始会议"}</button></div>
+    </div>`;
+}
+
+function renderGroupMember(round, entry) {
+  const name = groupMemberName(entry.member);
+  const submitted = round.number === 1 ? entry.proposal : entry.review;
+  const status = submitted ? "已落盘" : round.paused ? "暂停" : round.phase === "ready" ? "未提交" : "进行中";
+  return `<li class="group-member">
+    <button type="button" class="group-member-open ${entry.streamKey === state.sel ? "is-selected" : ""}" onclick="openCard('${entry.streamKey}')" aria-pressed="${entry.streamKey === state.sel}">
+      <span class="group-member-mark" aria-hidden="true">${name.slice(0, 2)}</span>
+      <span><strong>${escapeHtml(name)}</strong><span class="group-member-model">${escapeHtml(entry.member.model)}</span></span>
+    </button>
+    <div class="group-member-state">
+      ${entry.inspectedOtherDraft ? '<button class="group-observed" type="button" onclick="openCard(\'' + entry.streamKey + '\')">读过他人草案</button>' : '<span class="group-muted">' + status + '</span>'}
+      ${submitted ? groupFileButton(submitted, round.number === 1 ? "草案" : "互评") : ""}
+    </div>
+  </li>`;
+}
+
+function rememberGroupDiscussion(details, roundNumber) {
+  group.rounds[roundNumber - 1].discussionOpen[details.dataset.item] = !details.open;
+}
+
+function openGroupReview(streamKey) {
+  openCard(streamKey);
+  const review = $("detailBody").querySelector("[data-group-review]");
+  review.classList.add("group-review-selected");
+  review.focus({ preventScroll: true });
+  review.scrollIntoView({ block: "nearest" });
+}
+
+function renderGroupDiscussion(round, submitted, item) {
+  const open = round.discussionOpen[item.id] ?? item.defaultOpen;
+  return `<details class="group-dispute" data-item="${item.id}" ${open ? "open" : ""}>
+    <summary onclick="rememberGroupDiscussion(this.parentElement, ${round.number})"><span class="group-issue-id">${item.id}</span><strong>${item.title}</strong><span class="${item.confirmed ? "group-positive" : "group-muted"}">${item.status}</span></summary>
+    <div class="group-positions">${submitted.map(entry => {
+      const name = escapeHtml(groupMemberName(entry.member));
+      return `<div class="group-position">
+        <strong>${name}</strong>
+        <div class="group-position-actions">
+          <button type="button" class="group-file" aria-label="查看 ${name} 的完整发言" onclick="openGroupReview('${entry.streamKey}')">看对话</button>
+          ${groupFileButton(entry.review, "互评文件")}
+        </div>
+        <p>${escapeHtml(entry[item.field])}</p>
+      </div>`;
+    }).join("")}</div>
+  </details>`;
+}
+
+function renderGroupPositions(round) {
+  const submitted = round.members.filter(entry => entry.review);
+  if (!submitted.length) return "";
+  const complete = submitted.length === round.members.length;
+  return `<section class="t-card group-card">
+    <div class="group-card-title"><h2>共识与分歧</h2><span class="group-muted">${complete ? "1 项共识 · " + (round.aligned ? "分歧已对齐" : "1 项待讨论") : submitted.length + " 份互评已提交"}</span></div>
+    ${renderGroupDiscussion(round, submitted, {
+      id: "C1", field: "agreement", title: "旧库升级与交接写入", status: complete ? "3 同意 · 共识" : "待确认", confirmed: complete, defaultOpen: false,
+    })}
+    ${renderGroupDiscussion(round, submitted, {
+      id: "D1", field: "position", title: "沿用会话库还是单独建库", status: round.aligned ? "3 同意 · 已对齐" : "2 同意 · 1 异议", confirmed: round.aligned,
+      defaultOpen: round.number === 1 && state.viewport !== "phone" && innerWidth > 760,
+    })}
+  </section>`;
+}
+
+function groupAvatar(member) {
+  const name = groupMemberName(member);
+  return '<span class="g-avatar" data-agent="' + member.agent + '" aria-hidden="true">' + escapeHtml(name.slice(0, 2)) + '</span>';
+}
+
+function groupText(text) {
+  const names = group.members.map(groupMemberName);
+  let html = escapeHtml(text);
+  names.forEach(name => {
+    html = html.split("@" + name).join('<span class="g-mention">@' + name + "</span>");
+  });
+  return html.replace(/\n/g, "<br>");
+}
+
+function groupStance(round, index, kind) {
+  if (kind === "proposal") return { label: "提出方案", tone: "info" };
+  if (round.number > 1 || index !== 2) return { label: "同意 D1", tone: "ok" };
+  return { label: "有异议 D1", tone: "warn" };
+}
+
+function groupDelivered(round) {
+  const items = [];
+  if (round.number === 1) {
+    round.members.forEach((entry, index) => { if (entry.proposal) items.push({ kind: "proposal", entry, index }); });
+  }
+  round.members.forEach((entry, index) => { if (entry.review) items.push({ kind: "review", entry, index }); });
+  return items;
+}
+
+function groupLink(key, label) {
+  return '<button type="button" class="g-link" data-doc="' + escapeHtml(key) + '" onclick="openDoc(this.dataset.doc)">' + escapeHtml(label) + '</button>';
+}
+
+function groupMemberMessage(round, item) {
+  const { entry, index, kind } = item;
+  const name = groupMemberName(entry.member);
+  const stance = groupStance(round, index, kind);
+  let text;
+  if (kind === "proposal") text = entry.body + "\n\n依据：" + entry.source;
+  else {
+    const prev = round.number > 1 && index > 0 ? "@" + groupMemberName(round.members[index - 1].member) + " " : "";
+    text = prev + entry.agreement + "\n\n" + entry.position;
+  }
+  const file = kind === "proposal" ? entry.proposal : entry.review;
+  return '<article class="g-msg">' + groupAvatar(entry.member) +
+    '<div class="g-body"><div class="g-meta"><strong>' + escapeHtml(name) + '</strong><span>' + escapeHtml(entry.member.model) + '</span></div>' +
+    '<div class="g-bubble"><div class="g-clamp">' + groupText(text) + '</div></div>' +
+    '<div class="g-foot"><span class="g-stance g-' + stance.tone + '">' + stance.label + '</span>' +
+    (kind === "proposal" && index === 2 ? '<span class="g-evidence g-warn" title="后台检查发现该出处在项目里找不到">出处 1 处查无此处</span>' : '<span class="g-evidence g-ok" title="后台已检查文件和行号存在">出处已核实</span>') +
+    groupLink(file, kind === "proposal" ? "草案" : "互评") +
+    '<button type="button" class="g-link" onclick="openCard(\'' + entry.streamKey + '\')">过程</button></div></div></article>';
+}
+
+function groupAuthorMessage(text, files, noteFile) {
+  const foot = [];
+  files.forEach(file => foot.push('<span>' + escapeHtml(file) + '</span>'));
+  if (noteFile) foot.push('<span class="g-note-state">已记入 04-作者补充.md，下一轮读取</span>' + groupLink(noteFile, "查看"));
+  return '<article class="g-msg is-me"><div class="g-body"><div class="g-bubble">' + groupText(text) + '</div>' +
+    (foot.length ? '<div class="g-foot">' + foot.join("") + '</div>' : "") + '</div></article>';
+}
+
+function groupAskReply(ask) {
+  const entry = ask.entry;
+  return '<article class="g-msg">' + groupAvatar(entry.member) +
+    '<div class="g-body"><div class="g-meta"><strong>' + escapeHtml(groupMemberName(entry.member)) + '</strong><span>回应你的点名</span></div>' +
+    '<div class="g-bubble">' + groupText("@你 " + ask.reply) + '</div>' +
+    '<div class="g-foot">' + groupLink(ask.doc, "答复") +
+    '<button type="button" class="g-link" onclick="openCard(\'' + entry.streamKey + '\')">过程</button></div></div></article>';
+}
+
+function groupMarker(text, id, files) {
+  return '<div class="g-marker"' + (id ? ' id="' + id + '"' : "") + '><span>' + escapeHtml(text) + '</span>' +
+    (files && files.length ? '<div class="g-marker-files">' + files.map(key => groupLink(key, DOCS[key].name)).join("") + '</div>' : "") + '</div>';
+}
+
+function groupRoundStream(round) {
+  const parts = [];
+  const delivered = groupDelivered(round);
+  const isFirst = round.number === 1;
+  if (isFirst) {
+    parts.push('<article class="g-msg is-me"><div class="g-body"><div class="g-bubble">' + groupText(group.topic) + '</div>' +
+      '<div class="g-foot"><span>已邀请 ' + group.members.map(groupMemberName).join("、") + '</span>' + groupLink(group.topicDoc, "议题") + '</div></div></article>');
+    parts.push(groupMarker("第 1 轮 · 独立提案 · 收齐前互相看不到", "g-round-1"));
+  } else {
+    const inputs = round.inputs.filter(key => key.indexOf("/01-独立提案/") < 0);
+    parts.push(groupMarker("第 " + round.number + " 轮 · 轮流讨论 · 读取上一轮文件", "g-round-" + round.number, inputs));
+  }
+  const notes = round.chat || [];
+  let revealed = false;
+  const emitChat = count => notes.filter(item => item.after === count).forEach(item => {
+    parts.push(groupAuthorMessage(item.text, item.attachments, round.supplement));
+    if (item.reply) parts.push(groupAskReply(item));
+  });
+  emitChat(0);
+  delivered.forEach((item, position) => {
+    if (isFirst && !revealed && item.kind === "review") {
+      parts.push(groupMarker("三份草案已收齐并公开 · 开始互评", ""));
+      revealed = true;
+    }
+    parts.push(groupMemberMessage(round, item));
+    emitChat(position + 1);
+  });
+  if (isFirst && !revealed && round.members.every(entry => entry.proposal)) parts.push(groupMarker("三份草案已收齐并公开 · 开始互评", ""));
+  return parts;
+}
+
+function groupFoldSummary(round) {
+  const total = round.members.length;
+  const files = round.number === 1 ? total + " 份提案 · " + total + " 份互评" : total + " 份互评";
+  const result = round.aligned ? "分歧已对齐" : "1 共识 · 1 分歧待讨论";
+  return files + " · " + result;
+}
+
+function groupFoldedRound(round) {
+  const files = [round.handoff, round.supplement, ...(round.replies || [])].filter(Boolean);
+  return '<details class="g-round-fold" id="g-fold-' + round.number + '"><summary><strong>第 ' + round.number + ' 轮</strong><span>' + groupFoldSummary(round) + '</span></summary>' +
+    '<div class="g-fold-body">' + groupRoundStream(round).join("") + (files.length ? groupMarker("本轮交接文件", "", files) : "") + '</div></details>';
+}
+
+function groupFlowIndex(round) {
+  if (group.quick) return 4;
+  if (group.plan) return 3;
+  if (round.phase === "ready") return round.aligned ? 3 : 2;
+  return round.phase === "proposal" ? 0 : 1;
+}
+
+function renderGroupFlow(round) {
+  const names = ["提案", "互评", "对齐", "计划", "实现"];
+  const current = groupFlowIndex(round);
+  return '<ol class="g-flow" aria-label="会议进度">' + names.map((name, index) =>
+    '<li class="' + (index < current ? "is-done" : index === current ? "is-now" : "") + '"' + (index === current ? ' aria-current="step"' : "") + '><i></i><span>' + name + '</span></li>').join("") + '</ol>';
+}
+
+function groupSpeaker(round) {
+  if (group.quick) return "快速模式 · 主模型正在实现";
+  if (round.phase === "ready") return "第 " + round.number + " 轮已收齐，等你决定";
+  if (round.paused) return "已暂停，你的补充会带入下一轮";
+  if (round.phase === "proposal") {
+    const done = round.members.filter(entry => entry.proposal).length;
+    return "独立提案中 " + done + "/" + round.members.length;
+  }
+  const next = round.members.find(entry => !entry.review);
+  return next ? groupMemberName(next.member) + " 正在发言" : "正在收口";
+}
+
+function groupMeetingStream(round, plan, running) {
+  const stream = [];
+  group.rounds.forEach(item => {
+    if (item === round) stream.push(...groupRoundStream(item));
+    else stream.push(groupFoldedRound(item));
+  });
+  if (round.phase === "review" || round.phase === "ready") {
+    const card = renderGroupPositions(round);
+    if (card) stream.push('<div class="g-system">' + card + '</div>');
+  }
+  if (round.handoff || round.supplement) {
+    stream.push(groupMarker("本轮交接文件，下一轮只读这些文件", "", [round.handoff, round.supplement].filter(Boolean)));
+  }
+  if (plan) {
+    const lead = group.members[group.author];
+    stream.push('<article class="g-msg">' + groupAvatar(lead) +
+      '<div class="g-body"><div class="g-meta"><strong>' + escapeHtml(groupMemberName(lead)) + '</strong><span>正式计划主笔</span></div>' +
+      '<div class="g-bubble">我把这轮对齐的结论整理成了正式计划，分歧和出处都保留在文件里。</div>' +
+      '<div class="g-foot">' + groupLink(plan.key, "正式计划") +
+      '<button type="button" class="g-link" onclick="openCard(\'' + plan.streamKey + '\')">过程</button></div></div></article>');
+  }
+  if (running) {
+    const typing = round.phase === "proposal" ? "成员正在各自读代码、写提案" : groupSpeaker(round);
+    stream.push('<div class="g-typing"><span></span><span></span><span></span><em>' + escapeHtml(typing) + '</em></div>');
+  }
+  return stream;
+}
+
+function renderGroupQuick(round) {
+  const steps = ["主模型实现", "只读审核", "逐条回应", "作者裁决", "最终修改与测试"];
+  const quick = group.quick;
+  const meeting = '<details class="g-meeting-fold"><summary><strong>会议</strong><span>' + group.rounds.length + ' 轮 · 正式计划已确认</span></summary>' +
+    '<div class="g-fold-body">' + groupMeetingStream(round, group.plan, false).join("") + '</div></details>';
+  return meeting + '<section class="g-quick-run"><div class="g-quick-head"><h2>快速模式</h2><span>任务来自会议的正式计划</span>' +
+    groupLink(quick.doc, "00-任务说明.md") + '</div>' +
+    '<ol class="g-steps">' + steps.map((name, index) => '<li class="' + (index === 0 ? "is-run" : "") + '"><span class="g-step-no">' + (index + 1) + '</span><span class="g-step-name">' + name + '</span>' +
+      '<span class="g-step-state">' + (index === 0 ? "进行中" : "等待") + '</span></li>').join("") + '</ol>' +
+    '<button type="button" class="g-link" onclick="openCard(\'quick-handoff\')">查看主模型对话</button></section>';
+}
+
+function renderGroupChat() {
+  const round = activeGroupRound();
+  const plan = group.plan;
+  const waiting = round.phase === "ready";
+  const running = !group.quick && !waiting && !round.paused;
+  const next = waiting || (round.paused && round.supplement);
+  const status = groupSpeaker(round);
+  const stream = group.quick ? [renderGroupQuick(round)] : groupMeetingStream(round, plan, running);
+  const avatars = round.members.map(entry => {
+    const submitted = round.number === 1 ? (round.phase === "proposal" ? entry.proposal : entry.review) : entry.review;
+    const cls = group.quick ? "" : submitted ? "is-done" : running ? "is-running" : "";
+    return '<button type="button" class="g-mini ' + cls + '" title="' + escapeHtml(groupMemberName(entry.member) + (entry.inspectedOtherDraft ? " · 读过他人草案" : "")) + '" onclick="openCard(\'' + entry.streamKey + '\')" aria-label="打开 ' + escapeHtml(groupMemberName(entry.member)) + ' 的原生对话">' +
+      groupAvatar(entry.member) + (entry.inspectedOtherDraft ? '<i class="g-flag-dot"></i>' : "") + '</button>';
+  }).join("");
+  const lastKey = group.id + ":" + stream.length + ":" + (group.quick ? "q" : "m");
+  const stick = group.lastKey !== lastKey;
+  group.lastKey = lastKey;
+  setTimeout(() => {
+    document.querySelectorAll("#cardsPane .g-clamp").forEach(bubble => {
+      if (bubble.dataset.checked) return;
+      bubble.dataset.checked = "1";
+      if (bubble.scrollHeight <= bubble.clientHeight + 1) return;
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "g-link g-more";
+      more.textContent = "展开全文";
+      more.onclick = () => { const open = bubble.classList.toggle("is-open"); more.textContent = open ? "收起" : "展开全文"; };
+      bubble.after(more);
+    });
+    if (stick) { const box = document.querySelector("#cardsPane .g-scroll"); if (box) box.scrollTop = box.scrollHeight; }
+  }, 0);
+  const dotClass = group.quick ? "running" : running ? "running" : waiting && !plan?.confirmed ? "wait" : "";
+  return '<header class="pane-head group-pane-head"><div class="pane-head-left">' +
+    '<button class="icon-btn hamburger" type="button" aria-label="运行列表" onclick="toggleSidebar(true)">' + groupIcon("menu") + '</button>' +
+    '<div class="group-heading"><h1 class="pane-title" title="' + escapeHtml(group.title).replace(/"/g, "&quot;") + '">' + escapeHtml(group.title) + '</h1></div></div>' +
+    reqHistoryButton("group-chat") + (group.quick ? '' : '<div class="group-round-controls"><select class="group-round-select" id="groupRoundPicker" aria-label="跳到会议轮次" onchange="viewGroupRound(Number(this.value))">' +
+    group.rounds.map(item => '<option value="' + item.number + '" ' + (item === round ? "selected" : "") + '>第 ' + item.number + ' 轮</option>').join("") +
+    '</select></div>') + '</header>' +
+    '<div class="g-bar"><div class="g-status" role="status"><span class="run-dot ' + dotClass + '"></span><strong>' + escapeHtml(status) + '</strong>' +
+    '<span class="g-avatars">' + avatars + '</span>' + (group.quick ? "" : renderGroupQuickControls(round, running, next)) + '</div>' + renderGroupFlow(round) +
+    '<button type="button" class="g-topic-open" title="' + escapeHtml(group.topic).replace(/"/g, "&quot;") + '" onclick="openDoc(\'' + group.topicDoc + '\')"><span>议题</span><strong>' + escapeHtml(group.topic) + '</strong></button></div>' +
+    '<div class="g-scroll" id="groupScroll"><div class="g-stream">' + stream.join("") + '</div></div>' +
+    (group.quick ? "" : renderGroupFooter(round, plan, next) + renderGroupComposer());
+}
+
+function renderGroupQuickControls(round, running, next) {
+  if (running) return '<button type="button" class="g-link" onclick="pauseGroup()">暂停</button>';
+  if (round.paused && !next) return '<button type="button" class="g-link" onclick="checkGroupProgress()">继续</button>';
+  return "";
+}
+
+function renderGroupFooter(round, plan, next) {
+  if (plan) return '<div class="group-footer"><button class="btn-primary" type="button" onclick="startGroupImplementation()">确认并开始实现</button></div>';
+  const buttons = [];
+  if (next) buttons.push('<button class="' + (round.aligned ? "btn-secondary" : "btn-primary") + '" type="button" onclick="startNextGroupRound()">开始下一轮</button>');
+  if (round.aligned) buttons.push('<button class="btn-primary" type="button" onclick="writeGroupPlan()">生成正式计划</button>');
+  return buttons.length ? '<div class="group-footer">' + buttons.join("") + '</div>' : "";
+}
+
+function startGroupImplementation() {
+  const plan = group.plan;
+  if (!plan || group.quick) return;
+  plan.confirmed = true;
+  const body = DOCS[plan.key].body;
+  const doc = registerGroupDoc("00-任务说明.md", body);
+  DOCS[doc].path = ".mindfs/runs/run-044-demo/00-任务说明.md";
+  STREAMS["quick-handoff"] = {
+    ...group.members[group.author], title: "快速模式 · 主模型实现", mode: "沿用 Agent 配置", activity: "已接收会议正式计划",
+    events: [{ kind: "user", text: "请读取项目文件 " + DOCS[doc].path + "，完成任务并自测。" }],
+  };
+  group.quick = { doc };
+  state.sel = "quick-handoff";
+  render();
+  showToast("会议已收起，快速模式在当前页继续");
+}
+
+function renderGroupComposer() {
+  const round = activeGroupRound();
+  if (group.plan?.confirmed) return "";
+  const mentions = group.members.map(member => '<button type="button" class="g-link" onclick="insertGroupMention(\'' + groupMemberName(member) + '\')">@' + escapeHtml(groupMemberName(member)) + '</button>').join("");
+  return '<div class="actionbar"><div class="ab-box group-composer">' +
+    '<div class="g-mention-row"><span class="group-muted">@ 点名</span>' + mentions + '</div>' +
+    '<textarea id="abInput" class="ab-input" aria-label="在群里发言" placeholder="在群里发言。@ 某位成员让 TA 当场回答；不 @ 则记录并带入下一轮…" oninput="activeGroupRound().noteDraft=this.value" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();sendChat();}">' + escapeHtml(round.noteDraft || "") + '</textarea>' +
+    '<div class="ab-foot"><div class="group-attachment"><label class="group-attachment-button" title="添加附件">' + groupIcon("clip", 17) +
+    '<input type="file" id="groupAttachmentInput" multiple aria-label="添加附件" onchange="setGroupAttachments(this)"></label>' +
+    '<span class="group-muted" id="groupAttachmentNames">' + escapeHtml(group.attachments.join("、")) + '</span></div>' +
+    '<button class="btn-primary" type="button" onclick="sendChat()">发送</button></div></div></div>';
+}
+
+function insertGroupMention(name) {
+  const input = $("abInput");
+  if (!input) return;
+  input.value = (input.value ? input.value.replace(/\s*$/, " ") : "") + "@" + name + " ";
+  activeGroupRound().noteDraft = input.value;
+  input.focus();
+}
+
+function pauseGroup() {
+  const round = activeGroupRound();
+  if (round.phase === "ready") return;
+  round.paused = true;
+  clearTimeout(groupTimer);
+  groupTimer = null;
+  render();
+}
+
+function updateGroupSidebar() {
+  const round = activeGroupRound();
+  const waiting = round.phase === "ready";
+  const dot = $("groupRunDot");
+  dot.className = "run-dot" + (group.plan?.confirmed ? "" : waiting || round.paused ? " wait" : " running");
+  $("groupRunTitle").textContent = group.title;
+  $("groupRunStatus").textContent = group.quick ? "大会 → 快速 · 主模型实现中" : "大会 · " + (group.plan?.confirmed ? "正式计划已确认" : waiting ? "第 " + round.number + " 轮待你确认" : round.paused ? "已暂停" : "第 " + round.number + " 轮进行中");
+  const row = $("s-quick-handoff");
+  row.hidden = !state.handoffQuickRun;
+  if (state.handoffQuickRun) {
+    $("handoffRunTitle").textContent = state.handoffQuickRun.title;
+    $("handoffRunSub").textContent = "快速 · 由" + (state.handoffQuickRun.from === "需求理解" ? "需求理解" : "会议") + "交接";
+  }
+}
+</script>
+<script>
+/* ===== 需求理解：快速模式 / 开大会 之前的可选对话 =====
+ * 设计见 ui-design.md 5.7。这里只做原型：AI 的回复是按剧本写的，
+ * 但问题没有固定选项，作者每一句都是自由输入。
+ */
+const REQ_SAMPLE = "大仓库里打开项目很慢，文件树半天出不来，想优化一下。";
+const REQ_DEMO = [
+  "大概 4 万多个文件，前端加后端的单仓库。刚打开项目就要等十几秒才出来。",
+  "现在的展示顺序和接口返回的格式不能变，别的你看着改。",
+  "在我常用的那个仓库里实际打开一次，三秒内能用就行，我自己用手感判断。",
+];
+const REQ_SECTIONS = [
+  { key: "goal", title: "目标" },
+  { key: "symptom", title: "现象与规模" },
+  { key: "limits", title: "不能动的部分 / 约束" },
+  { key: "done", title: "完成标准" },
+];
+/* 需求理解的对话模型不在新建页选择，用对话框自带的模型选择（和所有对话框一致） */
+const reqSetup = {
+  member: { agent: "claude", model: "claude-opus-4-6", effort: "high" },
+};
+const REQ_TARGETS = { quick: "快速模式", group: "开大会" };
+let reqRun = null;
+let reqTimer = null;
+let reqDemoTimer = null;
+let reqSeq = 0;
+
+function reqAgentName(agent) {
+  return { codex: "Codex", claude: "Claude", gemini: "Gemini" }[agent] || agent;
+}
+
+function reqAvatar() {
+  return '<span class="g-avatar" data-agent="' + reqRun.member.agent + '" aria-hidden="true">' +
+    escapeHtml(reqAgentName(reqRun.member.agent).slice(0, 2)) + '</span>';
+}
+
+function reqText(text) {
+  return escapeHtml(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>");
+}
+
+function reqQuote(text) {
+  const t = text.replace(/\s+/g, " ").trim();
+  return t.length > 34 ? t.slice(0, 34) + "…" : t;
+}
+
+function reqTitle(text) {
+  const t = text.replace(/\s+/g, " ").replace(/[。.!！？?]+$/, "").trim();
+  return t.length > 20 ? t.slice(0, 20) + "…" : t;
+}
+
+function reqUsers() {
+  return reqRun.msgs.filter(m => m.kind === "user");
+}
+
+function reqLatestDoc() {
+  return reqRun.docs[reqRun.docs.length - 1] || null;
+}
+
+function reqClearTimers() {
+  clearTimeout(reqTimer);
+  reqTimer = null;
+  clearInterval(reqDemoTimer);
+  reqDemoTimer = null;
+}
+
+/* ---- 新建：需求理解是快速模式和开大会的可选前置 ---- */
+const REQ_HELP = "你直接写的话不一定够清楚，AI 也可能理解偏。选上后，开始前 AI 会先读项目、向你提问并复述它的理解，聊清楚、你确认后才生成一份「需求确认文档」，再用它开始。需求已经很具体时可以不选。";
+
+function renderReqPrep(target) {
+  const on = !!state.newRun.prep[target];
+  return '<div class="req-opt' + (on ? " is-on" : "") + '">' +
+    '<label class="req-opt-main" for="reqPrep-' + target + '">' +
+    '<input type="checkbox" id="reqPrep-' + target + '" ' + (on ? "checked" : "") + ' onchange="setReqPrep(\'' + target + '\', this.checked)">' +
+    '<span><strong>先做需求理解</strong>' +
+    '<small>' + (on ? "开始前先和 AI 聊清楚要做什么，确认后再开始" + REQ_TARGETS[target] : "不选则直接开始" + REQ_TARGETS[target]) + '</small></span></label>' +
+    '<details class="req-opt-help"><summary>这是什么？</summary><p>' + REQ_HELP + '</p></details></div>';
+}
+
+function setReqPrep(target, on) {
+  state.newRun.prep[target] = on;
+  render();
+}
+
+function startReqPrototype(text, target) {
+  text = String(text || "").trim();
+  if (!text) return;
+  reqClearTimers();
+  reqRun = {
+    id: "req-" + String(++reqSeq).padStart(3, "0"),
+    title: reqTitle(text),
+    target,
+    member: { ...reqSetup.member },
+    msgs: [], docs: [], draft: "",
+    busy: false, busyText: "", ready: false, asking: null, handed: [],
+  };
+  switchScene("req-chat");
+  reqSend(text);
+}
+
+/* ---- 对话 ---- */
+function reqSendDraft() {
+  if (!reqRun) return;
+  reqSend(reqRun.draft);
+}
+
+function reqSend(text) {
+  text = String(text || "").trim();
+  if (!reqRun || reqRun.busy) return;
+  if (!text) { $("abInput")?.focus(); return; }
+  const first = reqRun.msgs.length === 0;
+  const topic = first ? "goal" : (reqRun.asking || "extra");
+  reqRun.asking = null;
+  reqRun.msgs.push({ kind: "user", text, topic });
+  reqRun.draft = "";
+  reqRun.files = [];
+  const doc = reqLatestDoc();
+  if (doc) doc.stale = true;
+  reqReply(reqUsers().length, text, !!doc);
+  render();
+}
+
+function reqScript(n, text, afterDoc) {
+  const q = reqQuote(text);
+  if (afterDoc) {
+    return { tools: [], ready: true, text: "收到，「" + q + "」我记下了。上一版文档里还没有这一句，点下面的「重新整理文档」，我会把它放进去。你也可以继续补充，攒几句再整理。" };
+  }
+  if (n === 1) return {
+    asks: "symptom", tools: [
+      { name: "read_file · AGENTS.md", out: "核对项目约束和与这件事相关的规范。" },
+      { name: "search_code · 与需求相关的代码", out: "定位到相关的模块和调用位置，只读，不改任何文件。" },
+    ],
+    text: "我先读了 AGENTS.md，又找了和这件事相关的代码。你的描述我这样理解：**「" + q + "」**。\n\n有几处我拿不准，先问最关键的一件，免得猜错方向：现在实际是什么情况？比如影响多大、什么时候出现、你是怎么发现的。按你看到的说就行。",
+  };
+  if (n === 2) return {
+    asks: "limits", tools: [
+      { name: "read_file · 相关模块", out: "确认现有行为和已有测试覆盖到哪里。" },
+    ],
+    text: "记下了：「" + q + "」。\n\n我对照了一下现有代码，这个现象和现有实现有关，但我还没动手，也不确定这就是全部原因。\n\n再问一件和方案有关的事：**现在有哪些行为是你不希望因为这次改动而变的？** 比如对外的格式、展示方式、已有的操作习惯。没有也可以直接说没有。",
+  };
+  if (n === 3) return {
+    asks: "done", tools: [],
+    text: "明白，「" + q + "」我会当作不能动的约束写进去。\n\n最后一件：**怎么算做完了？** 你准备怎么验收，是凭手感，还是有个能说出口的标准，比如哪个场景、达到什么程度。说不出标准也没关系，告诉我你会怎么判断就行。",
+  };
+  if (n === 4) return {
+    tools: [], ready: true,
+    text: "好，目标、现象、约束、验收四块，我手上都有你的原话了。我觉得可以整理成需求确认文档。\n\n你还有想补充或纠正的，直接说。没有的话点右下角的「确认需求」，我来整理。",
+  };
+  return { tools: [], ready: true, text: "收到，「" + q + "」会放进文档的「后来补充」。还有别的吗？没有就点「确认需求」。" };
+}
+
+function reqReply(n, text, afterDoc) {
+  const run = reqRun;
+  const reply = reqScript(n, text, afterDoc);
+  run.busy = true;
+  run.busyText = reply.tools.length ? "正在读项目文件…" : "正在想…";
+  clearTimeout(reqTimer);
+  reqTimer = setTimeout(() => {
+    if (reqRun !== run) return;
+    run.msgs.push({ kind: "ai", text: reply.text, tools: reply.tools });
+    run.asking = reply.asks || null;
+    if (reply.ready) run.ready = true;
+    run.busy = false;
+    render();
+  }, reply.tools.length ? 1500 : 900);
+}
+
+/* ---- 生成需求确认文档 ---- */
+function reqBuildDoc(ver) {
+  const users = reqUsers();
+  const usedFiles = reqRun.msgs.some(m => m.kind === "ai" && m.tools && m.tools.length);
+  const cite = text => "（出处：你的第 " + (users.findIndex(u => u.text === text) + 1) + " 句）";
+  const parts = [
+    "# 需求确认文档 · 第 " + ver + " 版", "",
+    "> 由你和 " + reqAgentName(reqRun.member.agent) + " 的需求理解对话整理，共你的 " + users.length + " 句话。每一项保留你的原话和出处；没谈到的不替你补，列在「还没定的事项」。", "",
+  ];
+  let decided = 0;
+  const open = [];
+  REQ_SECTIONS.forEach(sec => {
+    const hits = users.filter(u => u.topic === sec.key);
+    if (!hits.length) { open.push(sec.title); return; }
+    decided++;
+    parts.push("## " + sec.title, "");
+    hits.forEach(u => parts.push(u.text + " " + cite(u.text)));
+    parts.push("");
+  });
+  const extras = users.filter(u => u.topic === "extra");
+  if (extras.length) {
+    decided++;
+    parts.push("## 后来补充", "");
+    extras.forEach(u => parts.push("- " + u.text + " " + cite(u.text)));
+    parts.push("");
+  }
+  parts.push("## 还没定的事项", "");
+  if (open.length) open.forEach(t => parts.push("- " + t + "：对话里还没谈到，需要你补充，或在实现时再问你"));
+  else parts.push("- 暂无");
+  parts.push("");
+  if (usedFiles) parts.push("## 我读过的相关文件（仅供参考，不是决定）", "", "- AGENTS.md（项目约束）", "");
+  return { body: parts.join("\n"), decided, open: open.length };
+}
+
+function reqConfirm() {
+  if (!reqRun || reqRun.busy || !reqUsers().length) return;
+  const regen = reqRun.docs.length > 0;
+  const run = reqRun;
+  run.msgs.push({ kind: "marker", text: regen ? "你要求重新整理文档" : "你确认了需求，开始整理文档" });
+  run.busy = true;
+  run.busyText = "正在整理需求确认文档…";
+  run.ready = false;
+  clearTimeout(reqTimer);
+  render();
+  reqTimer = setTimeout(() => {
+    if (reqRun !== run) return;
+    const ver = run.docs.length + 1;
+    const built = reqBuildDoc(ver);
+    const key = "req-doc-" + run.id + "-v" + ver;
+    DOCS[key] = {
+      name: "需求确认文档-v" + ver + ".md",
+      path: ".mindfs/requirements/" + run.id + "/需求确认文档-v" + ver + ".md",
+      body: built.body,
+    };
+    run.docs.push({ key, ver, decided: built.decided, open: built.open, stale: false, edited: false });
+    run.msgs.push({ kind: "doc", ver });
+    run.busy = false;
+    render();
+  }, 1500);
+}
+
+function reqEditDoc(value) {
+  const doc = reqLatestDoc();
+  if (!doc) return;
+  DOCS[doc.key].body = value;
+  doc.edited = true;
+  const chip = $("reqEdited");
+  if (chip) chip.hidden = false;
+}
+
+function reqKeepTalking() {
+  const input = $("abInput");
+  if (input) { input.focus(); input.scrollIntoView({ block: "nearest" }); }
+}
+
+/* ---- 交接 ---- */
+/* 确认文档后直接用新建页上已配置好的模板开始，不再回到新建页 */
+function reqHandoff(target) {
+  const doc = reqLatestDoc();
+  if (!doc) return;
+  const body = DOCS[doc.key].body;
+  const handoff = { key: doc.key, title: reqRun.title, from: "需求理解" };
+  reqRun.target = target;
+  if (target === "quick") {
+    state.newRun.handoff = handoff;
+    state.newRun.task = body;
+    startQuickPrototype();
+  } else {
+    state.newRun.groupHandoff = handoff;
+    groupSetup.topic = reqRun.title + "\n\n" + body;
+    startGroupPrototype();
+  }
+}
+
+function reqMarkHanded(label, scene) {
+  if (!reqRun) return;
+  reqRun.handed.push(label);
+  reqRun.handedScene = scene;
+  reqRun.handedTarget = scene === "group-chat" ? group : state.handoffQuickRun;
+  reqRun.msgs.push({ kind: "marker", text: "已交给" + label + "开始运行，需求确认文档成为它的" + (label === "快速模式" ? "任务说明" : "会议议题"), go: scene });
+}
+
+/* ---- 渲染 ---- */
+function reqStatus() {
+  const run = reqRun;
+  const doc = reqLatestDoc();
+  if (run.busy) return { dot: "running", text: run.busyText };
+  if (run.handed.length) return { dot: "", text: "已交给" + run.handed.join("、") };
+  if (doc) return doc.stale ? { dot: "wait", text: "对话有新内容，文档还没更新" } : { dot: "wait", text: "需求确认文档已生成，等你确认后开始" + REQ_TARGETS[run.target] };
+  if (run.ready) return { dot: "wait", text: "需求已基本清楚，你可以确认或继续补充" };
+  return { dot: "wait", text: "等你回复" };
+}
+
+function renderReqFlow() {
+  const run = reqRun;
+  const names = ["聊需求", "确认需求", "开始" + REQ_TARGETS[run.target]];
+  const current = run.handed.length ? 3 : run.docs.length ? 1 : 0;
+  return '<ol class="g-flow" aria-label="需求理解进度">' + names.map((name, i) =>
+    '<li class="' + (i < current ? "is-done" : i === current ? "is-now" : "") + '"' + (i === current ? ' aria-current="step"' : "") + '><i></i><span>' + name + '</span></li>').join("") + '</ol>';
+}
+
+function reqTargetScene() {
+  if (!reqRun?.handedScene) return null;
+  const target = reqRun.handedScene === "group-chat" ? group : state.handoffQuickRun;
+  return reqRun.handedTarget === target ? reqRun.handedScene : null;
+}
+
+function reqHistoryButton(scene) {
+  return reqTargetScene() === scene ? '<button type="button" class="btn-secondary" onclick="reqRun.historyTab=\'doc\';switchScene(\'req-chat\')">已确认需求</button>' : "";
+}
+
+function renderReqDocCard(doc) {
+  if (reqRun.handed.length) {
+    return '<section class="req-doc"><strong>需求确认文档 · 第 ' + doc.ver + ' 版</strong><textarea class="req-doc-body" aria-label="已确认需求正文" readonly>' + escapeHtml(DOCS[doc.key].body) + '</textarea></section>';
+  }
+  const stale = doc.stale;
+  const body = DOCS[doc.key].body;
+  return '<section class="req-doc' + (stale ? " is-stale" : "") + '" aria-label="需求确认文档">' +
+    '<div class="req-doc-head"><strong>需求确认文档</strong><span class="group-muted">第 ' + doc.ver + ' 版 · 存于项目内</span>' +
+    '<span class="g-chip g-ok">已谈定 ' + doc.decided + ' 项</span>' +
+    (doc.open ? '<span class="g-chip g-warn">还没定 ' + doc.open + ' 项</span>' : "") +
+    (stale ? '<span class="g-chip g-warn">对话里有新内容，文档还没更新</span>' : "") +
+    '<span class="g-chip g-info" id="reqEdited"' + (doc.edited ? "" : " hidden") + '>你改过</span></div>' +
+    '<textarea class="req-doc-body" id="reqDocBody" spellcheck="false" aria-label="需求确认文档正文，可直接修改" oninput="reqEditDoc(this.value)">' + escapeHtml(body) + '</textarea>' +
+    '<div class="req-doc-foot"><span class="group-muted">' + (stale && doc.edited ? "你改过这一版。重新整理会生成新的一版，这一版仍可从对话里查看" : "可以直接改。交接出去的就是你现在看到的这一版") + '</span><span class="req-doc-links">' +
+    '<button type="button" class="g-link" onclick="reqKeepTalking()">继续聊</button>' +
+    '<button type="button" class="g-link' + (stale ? " is-strong" : "") + '" onclick="reqConfirm()">重新整理</button></span></div>' +
+    '<div class="req-handoff"><span>用你在新建页配好的模板，文档成为' + (reqRun.target === "quick" ? "任务说明" : "会议议题") + '</span>' +
+    '<button type="button" class="g-link" onclick="reqHandoff(\'' + (reqRun.target === "quick" ? "group" : "quick") + '\')">改为' + REQ_TARGETS[reqRun.target === "quick" ? "group" : "quick"] + '</button>' +
+    '<button type="button" class="btn-primary" onclick="reqHandoff(\'' + reqRun.target + '\')">确认并开始' + REQ_TARGETS[reqRun.target] + '</button></div>' +
+    '</section>';
+}
+
+function renderReqMessage(m) {
+  if (m.kind === "user") {
+    return '<article class="g-msg is-me"><div class="g-body"><div class="g-bubble">' + reqText(m.text) + '</div></div></article>';
+  }
+  if (m.kind === "ai") {
+    const tools = (m.tools || []).map(t => '<details class="chat-tool"><summary><span>' + escapeHtml(t.name) + '</span><span>展开</span></summary><pre>' + escapeHtml(t.out) + '</pre></details>').join("");
+    return '<article class="g-msg">' + reqAvatar() + '<div class="g-body"><div class="g-meta"><strong>' + escapeHtml(reqAgentName(reqRun.member.agent)) + '</strong><span>' + escapeHtml(reqRun.member.model) + ' · 只读</span></div>' +
+      tools + '<div class="g-bubble">' + reqText(m.text) + '</div></div></article>';
+  }
+  if (m.kind === "marker") {
+    return '<div class="g-marker"><span>' + escapeHtml(m.text) + '</span>' +
+      (m.go ? '<div class="g-marker-files"><button type="button" class="g-link" onclick="switchScene(\'' + m.go + '\')">查看运行</button></div>' : "") + '</div>';
+  }
+  if (m.kind === "doc") {
+    const doc = reqRun.docs.find(d => d.ver === m.ver);
+    if (doc !== reqLatestDoc()) {
+      return '<div class="g-marker"><span>需求确认文档 第 ' + doc.ver + ' 版（已被新版取代）</span><div class="g-marker-files"><button type="button" class="g-link" data-doc="' + escapeHtml(doc.key) + '" onclick="openDoc(this.dataset.doc)">查看</button></div></div>';
+    }
+    return '<div class="g-system">' + renderReqDocCard(doc) + '</div>';
+  }
+  return "";
+}
+
+function renderReqComposer() {
+  const run = reqRun;
+  const doc = reqLatestDoc();
+  const noUser = !reqUsers().length;
+  const confirmLabel = doc ? "重新整理文档" : "确认需求";
+  const confirmOff = run.busy || noUser || (doc && !doc.stale);
+  const confirmPrimary = !confirmOff && (doc ? doc.stale : run.ready) && !run.draft.trim();
+  const placeholder = doc ? "想补充或纠正什么，直接说…" : "回答它的问题，或补充你的想法。Shift+Enter 换行…";
+  return '<div class="actionbar"><div class="ab-box group-composer">' +
+    '<textarea id="abInput" class="ab-input" aria-label="和需求理解模型对话" placeholder="' + placeholder + '" oninput="reqRun.draft=this.value; reqSyncButtons()" ' +
+    'onkeydown="if(event.key===\'Enter\'&&!event.shiftKey&&!event.isComposing){event.preventDefault();reqSendDraft();}">' + escapeHtml(run.draft) + '</textarea>' +
+    '<div class="ab-foot"><div class="ab-pills">' +
+    '<label class="group-attachment-button" title="添加附件">' + groupIcon("clip", 17) + '<input type="file" id="reqAttachInput" multiple aria-label="添加附件" onchange="reqAttach(this)"></label>' +
+    '<button type="button" class="pill-btn" onclick="openReqPicker()">' + escapeHtml(run.member.agent) + ' · ' + escapeHtml(run.member.model) + ' · ' + escapeHtml(run.member.effort) + ' ▾</button>' +
+    '<span class="pill-btn" style="cursor:default;">只读</span>' +
+    '<span class="group-muted" id="reqAttachNames">' + escapeHtml((run.files || []).join("、")) + '</span></div>' +
+    '<div class="req-actions"><button type="button" id="reqConfirmBtn" class="' + (confirmPrimary ? "btn-primary" : "btn-secondary") + '" ' + (confirmOff ? "disabled" : "") + ' onclick="reqConfirm()">' + confirmLabel + '</button>' +
+    '<button type="button" id="reqSendBtn" class="' + (confirmPrimary ? "btn-secondary" : "btn-primary") + '" ' + (run.busy ? "disabled" : "") + ' onclick="reqSendDraft()">发送</button></div></div></div></div>';
+}
+
+/* 输入时只切换按钮强调，不重绘整页，避免打断输入 */
+function reqSyncButtons() {
+  const run = reqRun, doc = reqLatestDoc();
+  const c = $("reqConfirmBtn"), s = $("reqSendBtn");
+  if (!c || !s) return;
+  const off = c.disabled;
+  const primary = !off && (doc ? doc.stale : run.ready) && !run.draft.trim();
+  c.className = primary ? "btn-primary" : "btn-secondary";
+  s.className = primary ? "btn-secondary" : "btn-primary";
+}
+
+function renderReqChat() {
+  const run = reqRun;
+  const hadFocus = document.activeElement && document.activeElement.id === "abInput";
+  const status = reqStatus();
+  const stream = run.msgs.map(renderReqMessage);
+  if (run.busy) stream.push('<div class="g-typing"><span></span><span></span><span></span><em>' + escapeHtml(run.busyText) + '</em></div>');
+  const lastKey = run.id + ":" + run.msgs.length + ":" + run.busy;
+  const stick = run.lastKey !== lastKey;
+  run.lastKey = lastKey;
+  setTimeout(() => {
+    if (stick) { const box = document.querySelector("#cardsPane .g-scroll"); if (box) box.scrollTop = box.scrollHeight; }
+    if (hadFocus) { const input = $("abInput"); if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); } }
+  }, 0);
+  if (run.handed.length) {
+    const docTab = run.historyTab !== "chat";
+    const target = reqTargetScene();
+    return `<header class="pane-head"><div class="pane-head-left"><button class="icon-btn hamburger" aria-label="运行列表" onclick="toggleSidebar(true)">${groupIcon("menu")}</button><strong>已确认需求</strong></div>
+      ${target ? `<button class="btn-secondary" onclick="switchScene('${target}')">查看运行</button>` : ""}</header>
+      <nav class="g-bar"><button class="btn-secondary" onclick="reqRun.historyTab='doc';render()">需求确认文档</button><button class="btn-secondary" onclick="reqRun.historyTab='chat';render()">对话</button></nav>
+      <div class="g-scroll"><div class="g-stream">${docTab ? renderReqDocCard(reqLatestDoc()) : stream.join("")}</div></div>`;
+  }
+  return '<header class="pane-head group-pane-head"><div class="pane-head-left">' +
+    '<button class="icon-btn hamburger" type="button" aria-label="运行列表" onclick="toggleSidebar(true)">' + groupIcon("menu") + '</button>' +
+    '<div class="group-heading"><h1 class="pane-title" title="' + escapeHtml(run.title).replace(/"/g, "&quot;") + '">' + escapeHtml(run.title) + '</h1></div></div>' +
+    '<span class="pane-sub">需求理解 · 之后开始' + REQ_TARGETS[run.target] + '</span></header>' +
+    '<div class="g-bar"><div class="g-status" role="status"><span class="run-dot ' + status.dot + '"></span><strong>' + escapeHtml(status.text) + '</strong></div>' + renderReqFlow() + '</div>' +
+    '<div class="g-scroll" id="reqScroll"><div class="g-stream">' + stream.join("") + '</div></div>' +
+    renderReqComposer();
+}
+
+function updateReqSidebar() {
+  const row = $("s-req-chat");
+  if (!row) return;
+  row.hidden = !reqRun || !!reqTargetScene();
+  if (!reqRun) return;
+  const status = reqStatus();
+  $("reqRunDot").className = "run-dot" + (status.dot ? " " + status.dot : "");
+  $("reqRunTitle").textContent = reqRun.title;
+  $("reqRunStatus").textContent = "需求 · " + status.text;
+}
+
+/* ---- 原型控制：自动演示 ---- */
+function reqToggleDemo() {
+  if (reqDemoTimer) { clearInterval(reqDemoTimer); reqDemoTimer = null; render(); return; }
+  if (!reqRun || state.scene !== "req-chat") startReqPrototype(REQ_SAMPLE, "group");
+  reqDemoTimer = setInterval(() => {
+    if (!reqRun || reqRun.busy) return;
+    if (reqLatestDoc()) { clearInterval(reqDemoTimer); reqDemoTimer = null; render(); return; }
+    const n = reqUsers().length;
+    if (n - 1 < REQ_DEMO.length) reqSend(REQ_DEMO[n - 1]);
+    else { reqConfirm(); clearInterval(reqDemoTimer); reqDemoTimer = null; }
+  }, 1800);
+  render();
+}
+
+/* ---- 对话框自带的模型选择和附件（与其他对话框一致） ---- */
+function openReqPicker() {
+  const m = reqRun.member;
+  state.picker = { target: { kind: "req-run" }, agent: m.agent, model: m.model, effort: m.effort };
+  $("slotModalTitle").textContent = "切换当前模型";
+  renderPicker();
+  $("slotModal").classList.add("open");
+}
+
+function reqAttach(input) {
+  reqRun.files = Array.from(input.files).map(file => file.name);
+  const names = $("reqAttachNames");
+  if (names) names.textContent = reqRun.files.join("、");
+}
+</script>
+<script>
+const CATALOG = {
+  codex: {
+    modes: ["full-access", "default", "read-only"],
+    efforts: ["low", "medium", "high", "xhigh"],
+    models: [
+      { id: "gpt-5.4", source: "native" },
+      { id: "gpt-5.4-mini", source: "native" },
+      { id: "gpt-5.3-codex", source: "native" },
+      { id: "GLM-5.4", source: "relay" },
+      { id: "DeepSeek-V4-Pro", source: "relay" }
+    ]
+  },
+  claude: {
+    modes: ["bypassPermissions", "default", "acceptEdits"],
+    efforts: ["low", "medium", "high", "xhigh", "max"],
+    models: [
+      { id: "claude-opus-4-6", source: "native" },
+      { id: "claude-sonnet-4-6", source: "native" },
+      { id: "claude-haiku-4-5", source: "native" },
+      { id: "GLM-5.4", source: "relay" },
+      { id: "Kimi-K3.1-Pro", source: "relay" }
+    ]
+  },
+  gemini: {
+    modes: ["default", "yolo"],
+    efforts: ["low", "medium", "high"],
+    models: [
+      { id: "gemini-2.5-pro", source: "native" },
+      { id: "gemini-2.5-flash", source: "native" }
+    ]
+  }
+};
+
+const DOCS = {
+  "01-impl.md": {
+    path: ".mindfs/runs/run-042/01-impl.md",
+    body: `# 实现说明\n\n1. 拆分 relay_models.go 为合并、配置发现、协议拉取三个文件\n2. Gemini 模型拉取改用 x-goog-api-key 请求头，不再拼入 URL query\n3. api 包直接复用 agent 包的拉取实现`
+  },
+  "02-review.md": {
+    path: ".mindfs/runs/run-042/02-review.md（后台代写 · 审核模型只读）",
+    body: `# 审核意见（共 4 条）\n\n1. [功能] relay_fetch.go:135-146（✓ 源码已核对）\n   多层错误包装时也应清理 query/fragment，避免泄露密钥。\n\n2. [规范] relay_endpoints.go:1-564（✓ 源码已核对）\n   引用代码规范 Skill：建议拆分为核心与扩展两个文件。\n\n3. [功能] relay_fetch.go:290（⚠ 查无此行，文件共 163 行）\n   声称未区分 404 与超时。\n\n4. [规范] agent_api_provider_probe.go:12-25（✓ 源码已核对）\n   引用 AGENTS.md：保留各协议探测失败的原始状态码。`
+  },
+  "03-response.md": {
+    path: ".mindfs/runs/run-042/03-response.md",
+    body: `# 主模型逐条回应（4/4 完整）\n\n- #1 认同并已修改：已补充 Fragment 与嵌套错误清理\n- #2 有分歧（交你拍板）：11 个平行函数无状态共享，放在同文件更易维护\n- #3 拿不准（交你拍板）：第 290 行不存在，现有 128 行已返回状态码\n- #4 认同并已修改：已保留原始 HTTP 状态码`
+  },
+  "05-report.md": {
+    path: ".mindfs/runs/run-042/05-report.md",
+    body: `# 最终修改与验证报告\n\n- 已按你的拍板处理 #2、#3\n- go test -race ./server/internal/agent/... ./server/internal/api：通过 (14.2s)\n- go test -race ./server/internal/kanban -run TestTaskStoreSnapshotMigration：通过 (1.5s)\n- verify-windows-standalone-package.ps1：跳过（本机为 macOS）`
+  },
+  "turndiff": {
+    path: "工作区真实改动（复用 GitDiffViewer）",
+    body: `--- a/runtime/server/internal/agent/relay_fetch.go\n+++ b/runtime/server/internal/agent/relay_fetch.go\n@@ -69,4 +69,5 @@\n-  q.Set("key", apiKey)\n+  if key != "" {\n+    req.Header.Set("x-goog-api-key", key)\n+  }`
+  }
+};
+
+const STREAMS = {
+  "quick-step1": {
+    title: "1. 主模型实现",
+    agent: "codex", model: "gpt-5.4", effort: "high", mode: "full-access",
+    activity: "已完成实现并写入 01-impl.md",
+    events: [
+      { kind: "think", text: "检查 relay_models.go 与 api 探测逻辑的重复代码，将 Gemini 密钥从 URL 参数移到 x-goog-api-key 请求头。" },
+      { kind: "tool", name: "read_file · agent_api_provider_probe.go", out: "113: func probeGeminiCompatibleModels...\n119: q.Set(\"key\", apiKey)" },
+      { kind: "tool", name: "edit_file · relay_fetch.go (+163/-0)", out: "+ req.Header.Set(\"x-goog-api-key\", key)\n+ parsed.RawQuery = \"\"" },
+      { kind: "agent", text: "已完成文件拆分、请求头改造与 api 包复用，变更说明已写入 `.mindfs/runs/run-042/01-impl.md`。" }
+    ]
+  },
+  "quick-step2": {
+    title: "2. 只读审核",
+    agent: "claude", model: "claude-opus-4-6", effort: "high", mode: "default (只读)",
+    activity: "已完成只读审查，共提出 4 条意见",
+    events: [
+      { kind: "think", text: "先读取 AGENTS.md 与代码规范 Skill，再核对 01-impl.md 与真实 Diff。" },
+      { kind: "tool", name: "read_file · AGENTS.md", out: "核对错误日志规范与数据库迁移要求。" },
+      { kind: "tool", name: "read_file · relay_fetch.go (1-163)", out: "核对 x-goog-api-key 头与 sanitizeRelayError 实现。" },
+      { kind: "agent", text: "审查完毕，共 4 条意见：\n• **#1（功能）** `relay_fetch.go:135` ✓ 已核对：补充 Fragment 脱敏。\n• **#2（规范）** `relay_endpoints.go:1-564` ✓ 已核对：建议拆分为两个文件（引用代码规范 Skill）。\n• **#3（功能）** `relay_fetch.go:290` ⚠ 查无此行：建议区分 404 与超时。\n• **#4（规范）** `agent_api_provider_probe.go:12` ✓ 已核对：保留原始状态码（引用 AGENTS.md）。" }
+    ]
+  },
+  "quick-step3": {
+    title: "3. 逐条回应",
+    agent: "codex", model: "gpt-5.4", effort: "high", mode: "full-access",
+    activity: "已修复 2 条，其余 2 条交由你拍板",
+    events: [
+      { kind: "think", text: "读取 02-review.md：#1、#4 直接改掉；#2 拆太碎不利维护，#3 行号不存在，均不能擅自驳回，提交给作者决定。" },
+      { kind: "tool", name: "edit_file · relay_fetch.go (+3/-1)", out: "+ parsed.Fragment = \"\"" },
+      { kind: "agent", text: "已修复 #1 与 #4；#2 与 #3 存在分歧，已在左侧卡片列出双方理由等你拍板。如果你有别的改法，也可以直接在这里告诉我。" }
+    ]
+  },
+  "quick-step5": {
+    title: "5. 最终修改与验证",
+    agent: "codex", model: "gpt-5.4", effort: "high", mode: "full-access",
+    activity: "全部必跑测试通过（1 项非当前平台已跳过）",
+    events: [
+      { kind: "tool", name: "run_command · go test -race ./server/internal/agent/... ./server/internal/api", out: "ok  mindfs/server/internal/agent  14.2s\nok  mindfs/server/internal/api    10.4s" },
+      { kind: "tool", name: "run_command · go test -race ./server/internal/kanban -run TestTaskStoreSnapshotMigration", out: "ok  mindfs/server/internal/kanban  1.5s" },
+      { kind: "agent", text: "已按你的决定完成处理并跑完回归测试。需要顺手删掉 `.mindfs/runs/run-042/` 下的过程文档吗？直接点卡片上的「清理过程文档」或跟我说一声就行。" }
+    ]
+  },
+
+};
+
+const DEFAULT_QUICK_TASK = "给独立后台的代理模型拉取增加超时控制，超时时保留原生模型列表。";
+const state = {
+  scene: "quick-review",
+  viewport: "desktop",
+  theme: "light",
+  sel: "quick-step3",
+  follow: true,
+  run: { step: 4, status: "wait", demo: false, timer: null },
+  level: "cards",
+  cardsScroll: 0,
+  ui: { sbOpen: true, sbW: 236, cardsW: null, ideaW: 760, detailCollapsed: false, stacked: false },
+  newRun: {
+    mode: "quick",
+    prep: { quick: false, group: true },
+    templateName: "默认 · Codex 主写 + Claude 审",
+    modified: false,
+    members: [
+      { role: "主模型", agent: "codex", model: "gpt-5.4", effort: "high" },
+      { role: "审核模型（只读）", agent: "claude", model: "claude-opus-4-6", effort: "high" }
+    ],
+    task: DEFAULT_QUICK_TASK
+  },
+  decisions: { d1: "", d2: "" },
+  docsCleaned: false,
+  picker: { target: null, agent: "codex", model: "gpt-5.4", effort: "high", mode: "full-access" }
+};
+
+const $ = (id) => document.getElementById(id);
+const escapeHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const SCENES_WITH_DETAIL = new Set(["quick-review", "group-chat", "quick-handoff"]);
+const STEP_STREAM = { 1: "quick-step1", 2: "quick-step2", 3: "quick-step3", 4: "quick-step3", 5: "quick-step5" };
+
+function showToast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+/* ===== Layout & Resizable Splitters ===== */
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function applyVars() {
+  $("device").style.setProperty("--idea-w", state.ui.ideaW + "px");
+  $("appShell").style.setProperty("--sb-w", state.ui.sbW + "px");
+  $("workspace").style.setProperty("--cards-w", state.ui.cardsW ? state.ui.cardsW + "px" : "46%");
+}
+function measure() {
+  const shell = $("appShell"), ws = $("workspace");
+  shell.dataset.narrow = shell.clientWidth < 620 ? "1" : "0";
+  const stacked = state.viewport === "phone" || ws.clientWidth < 600;
+  ws.dataset.mode = stacked ? "stacked" : "split";
+  state.ui.stacked = stacked;
+  const lbl = $("ideaWidthLabel");
+  if (lbl) lbl.textContent = Math.round($("device").getBoundingClientRect().width) + "px";
+}
+function applyLayout() {
+  const isSingle = state.scene === "single-chat";
+  $("appShell").dataset.host = isSingle ? "single" : "collab";
+  const ib = $("ideaBackBtn");
+  if (ib) ib.textContent = isSingle ? "⚡ 协作 (2)" : "← 单聊";
+  const hasDetail = SCENES_WITH_DETAIL.has(state.scene);
+  if (!hasDetail) state.level = "cards";
+  $("stage").dataset.viewport = state.viewport;
+  $("device").dataset.viewport = state.viewport;
+  const ws = $("workspace");
+  ws.dataset.single = hasDetail ? "0" : "1";
+  ws.dataset.level = state.level;
+  ws.dataset.detail = state.ui.detailCollapsed ? "collapsed" : "open";
+  $("appShell").dataset.sb = state.ui.sbOpen ? "open" : "closed";
+  applyVars();
+  measure();
+}
+
+function initDrag(handle, { get, set, reset, invert }) {
+  let active = false, startX = 0, startV = 0;
+  handle.addEventListener("pointerdown", (e) => {
+    active = true; startX = e.clientX; startV = get();
+    handle.setPointerCapture(e.pointerId); handle.classList.add("dragging");
+    document.body.style.userSelect = "none"; e.preventDefault();
+  });
+  handle.addEventListener("pointermove", (e) => {
+    if (!active) return;
+    set(startV + (invert ? -(e.clientX - startX) : (e.clientX - startX)));
+  });
+  const stop = () => { active = false; handle.classList.remove("dragging"); document.body.style.userSelect = ""; };
+  handle.addEventListener("pointerup", stop);
+  handle.addEventListener("pointercancel", stop);
+  handle.addEventListener("dblclick", reset);
+}
+
+function initControls() {
+  initDrag($("h1"), {
+    get: () => state.ui.sbW,
+    set: (v) => { state.ui.sbW = clamp(v, 180, 340); applyVars(); measure(); },
+    reset: () => { state.ui.sbW = 236; applyVars(); measure(); }
+  });
+  initDrag($("h2"), {
+    get: () => $("cardsPane").offsetWidth,
+    set: (v) => { state.ui.cardsW = clamp(v, 300, $("workspace").clientWidth - 320); applyVars(); measure(); },
+    reset: () => { state.ui.cardsW = null; applyVars(); measure(); }
+  });
+  initDrag($("ideaResize"), {
+    get: () => state.ui.ideaW,
+    set: (v) => { state.ui.ideaW = clamp(v, 360, Math.min(1120, $("stage").clientWidth - 24)); applyVars(); measure(); },
+    reset: () => { state.ui.ideaW = 760; applyVars(); measure(); },
+    invert: true
+  });
+  new ResizeObserver(() => measure()).observe($("workspace"));
+
+  $("cardsPane").addEventListener("scroll", (e) => {
+    if (e.target.classList?.contains("cards-scroll")) state.cardsScroll = e.target.scrollTop;
+  }, true);
+  ["wheel", "touchmove"].forEach(ev => $("cardsPane").addEventListener(ev, () => {
+    if (state.run.demo && state.follow) { state.follow = false; renderFollowChip(); }
+  }, { passive: true }));
+}
+
+/* ===== Navigation ===== */
+function switchScene(sc) {
+  if (sc === "req-chat" && !reqRun) { state.newRun.mode = "group"; sc = "quick-start"; }
+  if (state.scene !== sc) state.cardsScroll = 0;
+  state.scene = sc;
+  state.level = "cards";
+  if (sc === "quick-review" && !Object.values(STEP_STREAM).includes(state.sel)) state.sel = "quick-step3";
+  if (sc === "group-chat") selectGroupStream();
+  if (sc === "quick-handoff") state.sel = "quick-handoff";
+  if ($("appShell").dataset.narrow === "1") state.ui.sbOpen = false;
+  document.querySelectorAll("[data-scene]").forEach(b => b.classList.toggle("active", b.dataset.scene === sc));
+  document.querySelectorAll(".run-item").forEach(el => el.classList.remove("active"));
+  const nav = $("s-" + (sc === "req-chat" ? reqTargetScene() || sc : sc));
+  if (nav) nav.classList.add("active");
+  render();
+}
+function toggleSingleHost() { switchScene(state.scene === "single-chat" ? "quick-review" : "single-chat"); }
+function toggleSidebar(force) { state.ui.sbOpen = typeof force === "boolean" ? force : !state.ui.sbOpen; applyLayout(); }
+function toggleDetail() { state.ui.detailCollapsed = !state.ui.detailCollapsed; applyLayout(); }
+function toggleTheme() {
+  state.theme = state.theme === "light" ? "dark" : "light";
+  document.body.dataset.theme = state.theme;
+  $("themeBtn").textContent = state.theme === "light" ? "🌙 深色" : "☀️ 浅色";
+}
+function setViewport(vp) {
+  state.viewport = vp;
+  state.ui.sbOpen = vp === "desktop";
+  state.level = "cards";
+  document.querySelectorAll("[data-vp]").forEach(b => b.classList.toggle("active", b.dataset.vp === vp));
+  render();
+}
+
+function openCard(streamId, focusComposerText) {
+  if (!STREAMS[streamId]) return;
+  state.sel = streamId;
+  if (state.scene === "quick-review" && state.run.demo && STEP_STREAM[state.run.step] !== streamId) state.follow = false;
+  if (state.ui.stacked) state.level = "detail";
+  else state.ui.detailCollapsed = false;
+  render();
+  if (focusComposerText !== undefined) {
+    const input = $("abInput");
+    if (input) {
+      if (focusComposerText) input.value = focusComposerText;
+      input.focus();
+    }
+  }
+}
+function backToCards() {
+  state.level = "cards";
+  applyLayout();
+  const sc = document.querySelector("#cardsPane .cards-scroll");
+  if (sc) sc.scrollTop = state.cardsScroll || 0;
+}
+
+/* ===== Step Auto-Follow & Breathing Demo ===== */
+function toggleDemo() {
+  if (state.run.demo) {
+    clearInterval(state.run.timer);
+    state.run.demo = false;
+    $("demoBtn").textContent = "▶ 演示步骤自动推进";
+    render();
+    return;
+  }
+  if (state.scene !== "quick-review") switchScene("quick-review");
+  state.decisions = { d1: "", d2: "" };
+  state.run.demo = true;
+  state.follow = true;
+  $("demoBtn").textContent = "■ 停止演示";
+  advanceStep(1, "running");
+  state.run.timer = setInterval(() => {
+    const r = state.run;
+    if (r.status !== "running") return;
+    if (r.step === 3) {
+      advanceStep(4, "wait");
+      showToast("轮到你拍板了");
+    } else if (r.step === 5) {
+      advanceStep(5, "done");
+      clearInterval(state.run.timer);
+      state.run.demo = false;
+      $("demoBtn").textContent = "▶ 演示步骤自动推进";
+    } else {
+      advanceStep(r.step + 1, "running");
+    }
+  }, 2400);
+}
+
+function advanceStep(step, status) {
+  state.run.step = step;
+  state.run.status = status;
+  if (state.scene === "quick-review") {
+    if (state.follow && STEP_STREAM[step]) state.sel = STEP_STREAM[step];
+    render();
+    if (state.follow) scrollToCurrentStep();
+  } else updateSidebarStatus();
+}
+function scrollToCurrentStep() {
+  const sc = document.querySelector("#cardsPane .cards-scroll");
+  const card = document.querySelector(`#cardsPane [data-step="${state.run.step}"]`);
+  if (sc && card) {
+    const top = sc.scrollTop + card.getBoundingClientRect().top - sc.getBoundingClientRect().top - 8;
+    sc.scrollTo({ top, behavior: "smooth" });
+  }
+}
+function renderFollowChip() {
+  const cp = $("cardsPane");
+  cp.querySelector(".follow-chip")?.remove();
+  if (state.scene !== "quick-review" || state.follow || !state.run.demo) return;
+  const btn = document.createElement("button");
+  btn.className = "follow-chip";
+  btn.innerHTML = `<span class="run-dot running" style="margin:0;"></span>回到当前步骤 ↓`;
+  btn.onclick = () => { state.follow = true; if (STEP_STREAM[state.run.step]) state.sel = STEP_STREAM[state.run.step]; render(); scrollToCurrentStep(); };
+  cp.appendChild(btn);
+}
+
+/* ===== Quick Mode Cards View (Apple Minimalist) ===== */
+function stepStatus(n) {
+  const r = state.run;
+  if (n < r.step) return "done";
+  if (n === r.step) return r.status;
+  return "pending";
+}
+
+function renderStepCard({ n, streamId, title, model, summary, runningText, metaLinks }) {
+  const st = stepStatus(n);
+  if (st === "pending") {
+    return `
+      <div class="t-card st-pending" data-step="${n}">
+        <div class="tc-top">
+          <div class="tc-head"><span class="step-dot">${n}</span><span class="tc-title">${title}</span><span class="tc-model">${model}</span></div>
+          <span class="tc-right">等待上一步</span>
+        </div>
+      </div>`;
+  }
+  const isSel = state.sel === streamId;
+  const dotCls = st === "done" ? "done" : st === "running" ? "running" : "";
+  const dotTxt = st === "done" ? "✓" : n;
+  return `
+    <div class="t-card st-${st} ${isSel ? "selected" : ""}" data-step="${n}" onclick="openCard('${streamId}')">
+      <div class="tc-top">
+        <div class="tc-head">
+          <span class="step-dot ${dotCls}">${dotTxt}</span>
+          <span class="tc-title">${title}</span>
+          <span class="tc-model">${model}</span>
+        </div>
+        <div class="tc-right">
+          ${st === "running" ? `<span style="color:var(--accent); font-weight:500;">执行中</span>` : ""}
+          <span class="tc-chevron">›</span>
+        </div>
+      </div>
+      <div class="tc-summary">${st === "running" ? runningText : summary}</div>
+      ${st === "done" && metaLinks ? `<div class="tc-foot" onclick="event.stopPropagation()">${metaLinks}</div>` : ""}
+    </div>`;
+}
+
+function chooseDispute(key, val) {
+  state.decisions[key] = val;
+  render();
+}
+function confirmDisputes() {
+  if (state.run.demo) {
+    advanceStep(5, "running");
+  } else {
+    advanceStep(5, "done");
+  }
+  showToast("已确认，主模型正在处理并运行项目测试");
+}
+
+function renderDisputeStep() {
+  const st = stepStatus(4);
+  if (st === "pending") {
+    return `<div class="t-card st-pending" data-step="4"><div class="tc-top"><div class="tc-head"><span class="step-dot">4</span><span class="tc-title">分歧拍板</span></div><span class="tc-right">等待上一步</span></div></div>`;
+  }
+  if (st === "done" || state.run.step > 4) {
+    return `
+      <div class="t-card" data-step="4" onclick="openCard('quick-step3')">
+        <div class="tc-top">
+          <div class="tc-head"><span class="step-dot done">✓</span><span class="tc-title">分歧拍板</span></div>
+          <div class="tc-right"><span>已处理 2 项</span><span class="tc-chevron">›</span></div>
+        </div>
+        <div class="tc-summary">你已对 2 项分歧做出决定，交由主模型执行。</div>
+      </div>`;
+  }
+  const ready = state.decisions.d1 && state.decisions.d2;
+  return `
+    <div class="t-card st-wait" data-step="4">
+      <div class="tc-top">
+        <div class="tc-head">
+          <span class="step-dot wait">4</span>
+          <span class="tc-title">需要你拍板</span>
+        </div>
+        <span style="font-size:12px; font-weight:600; color:var(--amber);">2 项分歧</span>
+      </div>
+      <div class="dispute-list">
+        <div class="d-item">
+          <div class="d-head">
+            <span>relay_endpoints.go 是否再拆成两个文件</span>
+            <span class="mono" style="font-size:11.5px; color:var(--text-tertiary);">规范</span>
+          </div>
+          <div class="d-lines">
+            <div><b>审核</b> 564 行含 11 个 CLI 解析，建议按核心与扩展拆成两文件。</div>
+            <div><b>主模</b> 11 个函数平行无共享状态，同文件对照维护更直观。</div>
+          </div>
+          <div class="row-Foot" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+            <div class="seg-group">
+              <button class="seg-btn ${state.decisions.d1 === 'accept' ? 'active' : ''}" onclick="chooseDispute('d1','accept')">按审核改</button>
+              <button class="seg-btn ${state.decisions.d1 === 'keep' ? 'active' : ''}" onclick="chooseDispute('d1','keep')">保留现状</button>
+            </div>
+            <button class="quiet-link" onclick="openCard('quick-step3', '关于分歧 1（文件拆分），按这个方式改：')">有其他想法？在右侧对话里说 ›</button>
+          </div>
+        </div>
+
+        <div class="d-item">
+          <div class="d-head">
+            <span>relay_fetch.go:290 区分 404 与超时</span>
+            <span class="d-warn">⚠ 查无第 290 行（共 163 行）</span>
+          </div>
+          <div class="d-lines">
+            <div><b>审核</b> 建议在第 290 行对空响应补充 404 分支。</div>
+            <div><b>主模</b> 该行号不存在，现有第 128 行已原样返回 HTTP 状态码。</div>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+            <div class="seg-group">
+              <button class="seg-btn ${state.decisions.d2 === 'accept' ? 'active' : ''}" onclick="chooseDispute('d2','accept')">补充 404 说明</button>
+              <button class="seg-btn ${state.decisions.d2 === 'keep' ? 'active' : ''}" onclick="chooseDispute('d2','keep')">无需改动</button>
+            </div>
+            <button class="quiet-link" onclick="openCard('quick-step2')">看审核上下文 ›</button>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:flex-end; margin-top:4px;">
+        <button class="btn-primary" id="confirmDisputesBtn" ${ready ? "" : "disabled"} onclick="confirmDisputes()">确认并继续</button>
+      </div>
+    </div>`;
+}
+
+function renderFinalStep() {
+  const st = stepStatus(5);
+  if (st === "pending") {
+    return `<div class="t-card st-pending" data-step="5"><div class="tc-top"><div class="tc-head"><span class="step-dot">5</span><span class="tc-title">修改与项目测试</span><span class="tc-model">codex / gpt-5.4</span></div><span class="tc-right">等待拍板</span></div></div>`;
+  }
+  const isSel = state.sel === "quick-step5";
+  if (st === "running") {
+    return `
+      <div class="t-card st-running ${isSel ? "selected" : ""}" data-step="5" onclick="openCard('quick-step5')">
+        <div class="tc-top"><div class="tc-head"><span class="step-dot running">5</span><span class="tc-title">修改与项目测试</span><span class="tc-model">codex / gpt-5.4</span></div><span style="color:var(--accent); font-size:12px; font-weight:500;">运行测试中</span></div>
+        <div class="tc-summary">正在按你的拍板执行修改，并运行 AGENTS.md 要求的回归测试…</div>
+      </div>`;
+  }
+  return `
+    <div class="t-card ${isSel ? "selected" : ""}" data-step="5" onclick="openCard('quick-step5')">
+      <div class="tc-top">
+        <div class="tc-head"><span class="step-dot done">✓</span><span class="tc-title">已完成修改与验证</span><span class="tc-model">codex / gpt-5.4</span></div>
+        <div class="tc-right"><span style="color:var(--green); font-weight:500;">一轮结束</span><span class="tc-chevron">›</span></div>
+      </div>
+      <div class="test-clean">
+        <div class="test-clean-row"><span class="mono">go test -race ./server/internal/agent/... ./api</span><span style="color:var(--green); font-weight:500;">✓ 通过</span></div>
+        <div class="test-clean-row"><span class="mono">TestTaskStoreSnapshotMigration (旧库迁移)</span><span style="color:var(--green); font-weight:500;">✓ 通过</span></div>
+        <div class="test-clean-row"><span class="mono">verify-windows-standalone-package.ps1</span><span style="color:var(--text-tertiary);">– 跳过（macOS）</span></div>
+      </div>
+      <div class="tc-foot" onclick="event.stopPropagation()">
+        <button class="quiet-link" onclick="openDoc('05-report.md')">📄 05-report.md</button>
+        ${state.docsCleaned
+          ? `<span>已清理过程文档</span>`
+          : `<button class="quiet-link" id="cleanDocsLink" onclick="state.docsCleaned=true; render(); showToast('已清理 .mindfs/runs/run-042 过程文档');">清理过程文档</button>`}
+      </div>
+    </div>`;
+}
+
+function renderQuickReview() {
+  return `
+    <header class="pane-head">
+      <div class="pane-head-left">
+        <button class="icon-btn hamburger" onclick="toggleSidebar(true)">☰</button>
+        <span class="pane-title">修复 Gemini 中转密钥脱敏</span>
+      </div>
+      <span class="pane-sub">快速模式 · 严格一轮</span>
+    </header>
+    <div class="cards-scroll">
+      ${renderStepCard({
+        n: 1, streamId: "quick-step1", title: "主模型实现", model: "codex / gpt-5.4",
+        runningText: "正在拆分模块并改造 x-goog-api-key 请求头…",
+        summary: "已拆分为三个聚焦文件，Gemini 改用请求头传密钥并由 api 包复用拉取逻辑。",
+        metaLinks: `<button class="quiet-link" onclick="openDoc('01-impl.md')">📄 01-impl.md</button><button class="quiet-link" onclick="openDoc('turndiff')">3 个文件 +184 -92</button>`
+      })}
+      ${renderStepCard({
+        n: 2, streamId: "quick-step2", title: "只读审核", model: "claude / claude-opus-4-6",
+        runningText: "正在只读核对 AGENTS.md、代码规范与改动文件…",
+        summary: "共提出 4 条意见（3 处源码已核对，1 处行号查无此处）。点此在右侧查看完整审核单。",
+        metaLinks: `<button class="quiet-link" onclick="openDoc('02-review.md')">📄 02-review.md</button>`
+      })}
+      ${renderStepCard({
+        n: 3, streamId: "quick-step3", title: "逐条回应", model: "codex / gpt-5.4",
+        runningText: "正在逐条处理审核意见…",
+        summary: "已直接修复 #1、#4 两处问题；其余 #2、#3 存在异议，留给你下方拍板。",
+        metaLinks: `<button class="quiet-link" onclick="openDoc('03-response.md')">📄 03-response.md</button>`
+      })}
+      ${renderDisputeStep()}
+      ${renderFinalStep()}
+    </div>`;
+}
+
+/* ===== New Collaboration Task (Clean Minimalist Setup) ===== */
+function renderQuickStart() {
+  const nr = state.newRun;
+  const groupSetup = nr.mode === "group";
+  return `
+    <header class="pane-head">
+      <div class="pane-head-left">
+        <button class="icon-btn hamburger" onclick="toggleSidebar(true)">☰</button>
+        <span class="pane-title">新建协作任务</span>
+      </div>
+      <div class="seg-group">
+        <button class="seg-btn ${nr.mode === 'quick' ? 'active' : ''}" onclick="state.newRun.mode='quick'; render();">快速（一写一审）</button>
+        <button class="seg-btn ${groupSetup ? 'active' : ''}" onclick="state.newRun.mode='group'; render();">开大会</button>
+      </div>
+    </header>
+    <div class="cards-scroll">
+      <div class="setup-wrap">
+        ${groupSetup ? renderGroupSetup() : `
+        ${renderHandoffSource()}
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <span style="font-size:13px; color:var(--text-secondary);">全局模板：<strong>${escapeHtml(nr.templateName)}</strong>${nr.modified ? "（本次已调整）" : ""}</span>
+          ${nr.modified ? `<button class="quiet-link" style="color:var(--accent); font-family:var(--font-sans);" onclick="nr.modified=false; render(); showToast('已更新到全局默认模板');">保存回模板</button>` : ""}
+        </div>
+
+        <div class="slot-row">
+          ${nr.members.map((m, idx) => `
+            <button class="slot-card" onclick="openSlotPicker(${idx})">
+              <span style="font-size:11.5px; color:var(--text-tertiary); font-weight:600;">${escapeHtml(m.role)}</span>
+              <span class="mono" style="font-size:13px; font-weight:600; color:var(--text);">${escapeHtml(m.agent)} / ${escapeHtml(m.model)}</span>
+              <span class="mono" style="font-size:11.5px; color:var(--text-tertiary);">思考强度: ${escapeHtml(m.effort)} · 点击更换</span>
+            </button>
+          `).join("")}
+        </div>
+
+        ${nr.handoff ? "" : renderReqPrep("quick")}
+        <div class="ab-box" style="padding:12px 14px;">
+          <textarea class="ab-input" aria-label="快速模式任务说明" style="min-height:88px; font-size:13.5px;" placeholder="直接描述你要做的事…" oninput="state.newRun.task=this.value">${escapeHtml(nr.task)}</textarea>
+          <div class="ab-foot">
+            <span style="font-size:12px; color:var(--text-tertiary);">阶段间自动以项目内文档交接，全程可在右侧对话干预</span>
+            <button class="btn-primary" onclick="startQuickPrototype()">${nr.prep.quick && !nr.handoff ? "开始需求理解" : "开始运行"}</button>
+          </div>
+        </div>`}
+      </div>
+    </div>`;
+}
+
+/* ===== Right Pane: Reused Single-Chat Conversation Stack ===== */
+function sendChat() {
+  const input = $("abInput");
+  const txt = (input?.value || "").trim();
+  if (state.scene === "group-chat") {
+    if (txt || group.attachments.length) saveGroupSupplement(txt);
+    return;
+  }
+  if (!txt) return;
+  const s = STREAMS[state.sel];
+  s.events.push({ kind: "user", text: txt });
+  if (/删|清理/.test(txt)) {
+    state.docsCleaned = true;
+    s.events.push({ kind: "agent", text: "好的，已直接删除 `.mindfs/runs/run-042/` 下的临时过程文档，工作区已清理干净。" });
+  } else {
+    s.events.push({ kind: "agent", text: `明白，已按你的要求「${txt}」调整当前步骤并更新交付文档。` });
+  }
+  input.value = "";
+  render();
+}
+
+function renderDetail() {
+  const pane = $("detailPane");
+  pane.dataset.prototypeScene = state.scene;
+  if (!SCENES_WITH_DETAIL.has(state.scene)) { pane.innerHTML = ""; return; }
+  const s = STREAMS[state.sel];
+  const isMeeting = state.scene === "group-chat";
+  pane.innerHTML = `
+    <div class="detail-full">
+      <div class="detail-head">
+        <button class="ghost-btn back-btn" onclick="backToCards()">‹ 返回卡片</button>
+        <div class="detail-title">
+          <div class="t">${escapeHtml(s.title)}</div>
+          <div class="m">${escapeHtml(s.agent)} / ${escapeHtml(s.model)} · ${escapeHtml(s.effort)}</div>
+        </div>
+        ${isMeeting && s.docKey ? groupFileButton(s.docKey, "交付文件") : ""}
+        <button class="icon-btn collapse-detail" title="收起对话" onclick="toggleDetail()">⇥</button>
+      </div>
+
+      <!-- Reused SessionViewer -->
+      <div class="detail-body" id="detailBody">
+        ${s.events.length ? "" : '<p class="group-chat-empty">等待成员发言</p>'}
+        ${s.events.map(ev => {
+          if (ev.kind === "user") return `<div class="chat-user">${escapeHtml(ev.text)}</div>`;
+          if (ev.kind === "think") return `<div class="chat-think">${escapeHtml(ev.text)}</div>`;
+          if (ev.kind === "tool") return `
+            <details class="chat-tool">
+              <summary><span>${escapeHtml(ev.name)}</span><span>展开</span></summary>
+              <pre>${escapeHtml(ev.out)}</pre>
+            </details>`;
+          return `<div class="chat-agent"${ev.groupReview ? ' data-group-review tabindex="-1"' : ""}>${escapeHtml(ev.text).replace(/\n/g, "<br>")}</div>`;
+        }).join("")}
+      </div>
+
+      <!-- Reused SessionActivity -->
+      <div class="session-activity-bar">
+        <span>${escapeHtml(s.activity)}</span>
+        <span class="mono" style="color:var(--text-tertiary);">独立会话</span>
+      </div>
+
+      <!-- Reused ActionBar -->
+      ${isMeeting ? '<div class="g-detail-hint">' + (state.sel === "quick-handoff" ? "这里是快速模式主模型的原生对话，沿用快速模式的干预输入。" : "这里是该成员的原生对话和工具记录。要追问，请回到群里 @ TA。") + '</div>' : `
+      <div class="actionbar">
+        <div class="ab-box">
+          <textarea id="abInput" class="ab-input" placeholder="直接在这里对话、纠偏、给特殊指示，或让模型清理文档…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat();}"></textarea>
+          <div class="ab-foot">
+            <div class="ab-pills">
+              <button class="pill-btn" onclick="openStreamPicker()">${escapeHtml(s.agent)} · ${escapeHtml(s.model)} · ${escapeHtml(s.effort)} ▾</button>
+              <span class="pill-btn" style="cursor:default;">${escapeHtml(s.mode)}</span>
+            </div>
+            <button class="btn-primary" style="padding:5px 12px;" onclick="sendChat()">发送</button>
+          </div>
+        </div>
+      </div>`}
+    </div>
+    <div class="detail-rail">
+      <button class="icon-btn" title="展开对话" onclick="toggleDetail()">⇤</button>
+      <span class="rail-label">对话详情</span>
+    </div>`;
+  const b = $("detailBody");
+  if (b) b.scrollTop = b.scrollHeight;
+}
+
+/* ===== Untouched Single-Chat Entry Preview ===== */
+function renderSingleChat() {
+  const host = $("singleChatShell");
+  if (state.scene !== "single-chat") { host.innerHTML = ""; return; }
+  host.innerHTML = `
+    <aside class="sc-left" style="background:var(--sidebar-bg); border-right:1px solid var(--border); padding:12px; display:flex; flex-direction:column; gap:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <strong style="font-size:13.5px;">idea-ai-agent</strong>
+        <button class="btn-secondary" style="padding:4px 9px;">＋ 单聊</button>
+      </div>
+      <button class="new-run-btn" style="justify-content:space-between; border-color:var(--accent); color:var(--accent);" onclick="switchScene('quick-review')">
+        <span>⚡ 多模型协作</span>
+        <span style="font-size:11.5px;">● 2 待拍板 ›</span>
+      </button>
+      <div class="run-item active" style="margin-top:4px;">
+        <div class="run-item-body">
+          <div class="run-item-title">原生模型排序与权限名核对</div>
+          <div class="run-item-sub">codex / gpt-5.4 · 刚刚</div>
+        </div>
+      </div>
+    </aside>
+    <main style="display:flex; flex-direction:column; justify-content:center; align-items:center; gap:12px; padding:24px; text-align:center;">
+      <div style="font-size:15px; font-weight:600;">普通单聊界面完全不动</div>
+      <div style="max-width:400px; color:var(--text-secondary); font-size:13px;">只在左上角留一个「⚡ 多模型协作」入口和待处理提醒，点进去就是干净独立的协作界面。</div>
+      <button class="btn-primary" onclick="switchScene('quick-review')">进入多模型协作界面</button>
+    </main>`;
+}
+
+/* ===== Modals ===== */
+function openDoc(key) {
+  const d = DOCS[key];
+  if (!d) return;
+  openDoc.previousFocus = document.activeElement;
+  $("docModalTitle").textContent = d.name || key;
+  $("docModalPath").textContent = d.path;
+  $("docModalBody").textContent = d.body;
+  $("docModalBody").scrollTop = 0;
+  const download = $("docDownload");
+  download.hidden = !d.name;
+  download.onclick = () => downloadPrototypeDoc(d);
+  $("docModal").classList.add("open");
+  $("docClose").focus();
+}
+function closeDocModal() {
+  $("docModal").classList.remove("open");
+  openDoc.previousFocus?.focus();
+}
+$("docModal").addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeDocModal();
+  if (event.key === "Tab") {
+    event.preventDefault();
+    const download = $("docDownload");
+    (download.hidden || document.activeElement === download ? $("docClose") : download).focus();
+  }
+});
+
+function openSlotPicker(idx) {
+  const isGroup = state.newRun.mode === "group";
+  const m = (isGroup ? groupSetup.members : state.newRun.members)[idx];
+  state.picker = { target: { kind: isGroup ? "group-slot" : "slot", idx }, agent: m.agent, model: m.model, effort: m.effort };
+  $("slotModalTitle").textContent = m.role;
+  renderPicker();
+  $("slotModal").classList.add("open");
+}
+function openStreamPicker() {
+  const s = STREAMS[state.sel];
+  state.picker = { target: { kind: "stream" }, agent: s.agent, model: s.model, effort: s.effort };
+  $("slotModalTitle").textContent = "切换当前模型";
+  renderPicker();
+  $("slotModal").classList.add("open");
+}
+function renderPicker() {
+  const p = state.picker;
+  const cat = CATALOG[p.agent];
+  const natives = cat.models.filter(m => m.source === "native");
+  const relays = cat.models.filter(m => m.source === "relay");
+  $("agentMenuBody").innerHTML = `
+    <div class="agent-left">
+      ${Object.keys(CATALOG).map(a => `<button class="ag-item ${p.agent === a ? 'active' : ''}" onclick="pAgent('${a}')"><span>${a}</span><span>›</span></button>`).join("")}
+    </div>
+    <div class="agent-right">
+      <div class="sec-label">自带原生模型</div>
+      ${natives.map(m => `<button class="md-item mono ${p.model === m.id ? 'selected' : ''}" onclick="pModel('${m.id}')"><span>${m.id}</span>${p.model === m.id ? '<span>✓</span>' : ''}</button>`).join("")}
+      ${relays.length ? `<div class="sec-label">中转模型（已去重）</div>` : ""}
+      ${relays.map(m => `<button class="md-item mono ${p.model === m.id ? 'selected' : ''}" onclick="pModel('${m.id}')"><span>${m.id}</span>${p.model === m.id ? '<span>✓</span>' : ''}</button>`).join("")}
+      <div class="sec-label">思考强度</div>
+      <div style="padding:4px 14px; display:flex; gap:6px; flex-wrap:wrap;">
+        ${cat.efforts.map(ef => `<button class="pill-btn ${p.effort === ef ? 'active' : ''}" style="${p.effort === ef ? 'border-color:var(--accent);color:var(--accent);font-weight:600;' : ''}" onclick="pEffort('${ef}')">${ef}</button>`).join("")}
+      </div>
+    </div>`;
+}
+function pAgent(a) { state.picker.agent = a; state.picker.model = CATALOG[a].models[0].id; renderPicker(); applyPicker(); }
+function pModel(m) { state.picker.model = m; renderPicker(); applyPicker(); }
+function pEffort(ef) { state.picker.effort = ef; renderPicker(); applyPicker(); }
+function applyPicker() {
+  const p = state.picker;
+  if (p.target?.kind === "slot" || p.target?.kind === "group-slot") {
+    const setup = p.target.kind === "group-slot" ? groupSetup : state.newRun;
+    const m = setup.members[p.target.idx];
+    m.agent = p.agent; m.model = p.model; m.effort = p.effort;
+    setup.modified = true;
+  } else if (p.target?.kind === "req-run") {
+    Object.assign(reqRun.member, { agent: p.agent, model: p.model, effort: p.effort });
+    Object.assign(reqSetup.member, { agent: p.agent, model: p.model, effort: p.effort });
+  } else if (p.target?.kind === "stream") {
+    const s = STREAMS[state.sel];
+    s.agent = p.agent; s.model = p.model; s.effort = p.effort;
+  }
+  render();
+}
+function closeSlotModal() { $("slotModal").classList.remove("open"); }
+
+/* ===== Main Render ===== */
+function updateSidebarStatus() {
+  const dot = $("quickRunDot"), sub = $("quickRunSub");
+  if (!dot || !sub) return;
+  if (state.run.status === "running") { dot.className = "run-dot running"; sub.textContent = `快速 · 第 ${state.run.step} 步执行中`; }
+  else if (state.run.status === "wait") { dot.className = "run-dot wait"; sub.textContent = "快速 · 2 项待你拍板"; }
+  else { dot.className = "run-dot"; sub.textContent = "快速 · 已完成"; }
+}
+
+function render() {
+  renderSingleChat();
+  if (state.scene === "single-chat") { applyLayout(); return; }
+  const cp = $("cardsPane");
+  $("demoBtn").textContent = state.scene === "group-chat" ? "▶ 重跑会议示例" : state.scene === "req-chat" ? (reqDemoTimer ? "■ 停止演示" : "▶ 自动演示需求对话") : state.run.demo ? "■ 停止演示" : "▶ 演示步骤自动推进";
+  if (state.scene === "req-chat") cp.innerHTML = renderReqChat();
+  else if (state.scene === "quick-handoff") cp.innerHTML = renderHandoffQuickRun();
+  else if (state.scene === "quick-review") cp.innerHTML = renderQuickReview();
+  else if (state.scene === "quick-start") cp.innerHTML = renderQuickStart();
+  else cp.innerHTML = renderGroupChat();
+  applyLayout();
+  const sc = document.querySelector("#cardsPane .cards-scroll");
+  if (sc && !state.run.demo) sc.scrollTop = state.cardsScroll || 0;
+  renderDetail();
+  updateSidebarStatus();
+  updateGroupSidebar();
+  updateReqSidebar();
+  renderFollowChip();
+}
+
+document.querySelectorAll("[data-scene]").forEach(b => b.addEventListener("click", () => switchScene(b.dataset.scene)));
+document.querySelectorAll("[data-vp]").forEach(b => b.addEventListener("click", () => setViewport(b.dataset.vp)));
+initGroupPrototype();
+initControls();
+if (location.hash === "#group") switchScene("group-chat");
+else render();
+</script>
+</body>
+</html>

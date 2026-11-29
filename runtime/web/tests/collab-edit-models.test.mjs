@@ -34,6 +34,7 @@ test("快速模式与开大会运行中修改模型（含不可用模型提示�
       name: "codex",
       installed: true,
       available: true,
+      supports_fast_service: true,
       default_model_id: "gpt-5.3-codex",
       current_model_id: "gpt-5.3-codex",
       default_effort: "high",
@@ -313,6 +314,14 @@ test("快速模式与开大会运行中修改模型（含不可用模型提示�
   await expect(quickDialog).toBeVisible();
   await expect(quickDialog.getByRole("button", { name: "保存并继续" })).toBeDisabled();
 
+  // Fast mode must be a real choice on a run member: shown, switchable and saved with the members.
+  await quickDialog.locator(".collab-slot-card").nth(0).locator(".collab-slot-selector button").first().click();
+  const fastMenu = page.locator('[data-agent-menu="true"]');
+  await fastMenu.getByRole("button", { name: /Fast 模式/ }).click();
+  await fastMenu.getByRole("button", { name: "开启", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(quickDialog.getByRole("button", { name: "保存并继续" })).toBeEnabled();
+
   // Open reviewer AgentSelector (second slot card) and switch to claude-sonnet-4-6
   await quickDialog.locator(".collab-slot-card").nth(1).locator(".collab-slot-selector button").first().click();
   await page.locator('[data-agent-menu="true"]').getByRole("button", { name: /claude-sonnet-4-6/ }).first().click();
@@ -326,6 +335,8 @@ test("快速模式与开大会运行中修改模型（含不可用模型提示�
   assert.equal(updateRequests[0].id, "run-quick-failed");
   assert.equal(updateRequests[0].resume, true);
   assert.equal(updateRequests[0].members[1].model, "claude-sonnet-4-6");
+  assert.equal(updateRequests[0].members[0].fast_service, "on");
+  assert.ok(!updateRequests[0].members[1].fast_service, "a member without the Fast option must not send one");
 
   // 2. Switch a speaking member's unavailable model and change meeting permissions.
   await page.locator(".collab-run-item", { hasText: "开大会运行中更换模型" }).click();

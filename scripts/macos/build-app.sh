@@ -46,24 +46,34 @@ executable = app / 'Contents' / 'MacOS' / info['CFBundleExecutable']
 assert b'/mindfs-assets/' not in executable.read_bytes(), 'Unexpected Relay web asset reference'
 PY
 
-ZIP="$BUILD/LocalAIAgentMac-$VERSION-arm64.zip"
-# Create a fresh ZIP so an earlier build cannot leave stale entries behind.
-ARCHIVE_DIR="$(mktemp -d "$BUILD/archive.XXXXXX")"
-trap '[[ ! -f "$ARCHIVE_DIR/app.zip" ]] || unlink "$ARCHIVE_DIR/app.zip"; rmdir "$ARCHIVE_DIR"' EXIT
-ditto -c -k --sequesterRsrc --keepParent "$APP" "$ARCHIVE_DIR/app.zip"
-unzip -tq "$ARCHIVE_DIR/app.zip"
-mv -f "$ARCHIVE_DIR/app.zip" "$ZIP"
+DMG="$BUILD/LocalAIAgentMac-$VERSION-arm64.dmg"
+WORK="$(mktemp -d "$BUILD/dmg.XXXXXX")"
+MOUNT="$WORK/mounted"
+mounted=false
+cleanup() {
+  if $mounted; then
+    hdiutil detach -quiet "$MOUNT" || return 1
+  fi
+  rm -r "$WORK"
+}
+trap cleanup EXIT
+mkdir "$WORK/contents" "$MOUNT"
+ditto "$APP" "$WORK/contents/LocalAIAgentMac.app"
+ln -s /Applications "$WORK/contents/Applications"
+hdiutil create -quiet -fs HFS+ -format UDZO -volname 'Local AI Agent' \
+  -srcfolder "$WORK/contents" "$WORK/client.dmg"
+hdiutil verify -quiet "$WORK/client.dmg"
+hdiutil attach -readonly -nobrowse -quiet -mountpoint "$MOUNT" "$WORK/client.dmg"
+mounted=true
+PACKED_APP="$MOUNT/LocalAIAgentMac.app"
+[[ "$(readlink "$MOUNT/Applications")" == /Applications ]]
+diff -qr "$APP" "$PACKED_APP"
+codesign --verify --strict --deep "$PACKED_APP"
 
-# The icon was lost more than once. Check the shipped ZIP itself, not the source tree or the build directory:
-# unpack it and make sure the icon is really inside and decodes. actool puts only a few sizes in the .icns
-# (16, 32, 128, 256) and keeps every size in Assets.car, which is what current macOS reads through CFBundleIconName.
-ICON_CHECK="$(mktemp -d "$BUILD/icon-check.XXXXXX")"
-trap 'rm -rf "$ICON_CHECK"; [[ ! -f "$ARCHIVE_DIR/app.zip" ]] || unlink "$ARCHIVE_DIR/app.zip"; rmdir "$ARCHIVE_DIR" 2>/dev/null || true' EXIT
-ditto -x -k "$ZIP" "$ICON_CHECK"
-PACKED_APP="$ICON_CHECK/LocalAIAgentMac.app"
-iconutil -c iconset -o "$ICON_CHECK/AppIcon.iconset" "$PACKED_APP/Contents/Resources/AppIcon.icns"
+# Verify the shipped icon in both the .icns and the asset catalog used by Finder.
+iconutil -c iconset -o "$WORK/AppIcon.iconset" "$PACKED_APP/Contents/Resources/AppIcon.icns"
 for size in icon_128x128 icon_128x128@2x; do
-  [[ -s "$ICON_CHECK/AppIcon.iconset/$size.png" ]] || { echo "ERROR: packaged AppIcon.icns lacks $size" >&2; exit 1; }
+  [[ -s "$WORK/AppIcon.iconset/$size.png" ]] || { echo "ERROR: packaged AppIcon.icns lacks $size" >&2; exit 1; }
 done
 CATALOG="$(xcrun assetutil --info "$PACKED_APP/Contents/Resources/Assets.car")"
 [[ "$(grep -c '"Name" : "AppIcon"' <<<"$CATALOG")" -ge 10 ]] || { echo "ERROR: packaged Assets.car has no AppIcon renditions" >&2; exit 1; }
@@ -71,6 +81,8 @@ for width in 16 32 64 128 256 512 1024; do
   grep -q "\"PixelWidth\" : $width," <<<"$CATALOG" || { echo "ERROR: packaged Assets.car has no ${width}px AppIcon" >&2; exit 1; }
 done
 echo "Verified packaged app icon: icns decodes, Assets.car holds AppIcon at 16 to 1024 px"
-(cd "$BUILD" && shasum -a 256 "$(basename "$ZIP")" > "$(basename "$ZIP").sha256")
-echo "Verified arm64 app: $APP"
-cat "$ZIP.sha256"
+hdiutil detach -quiet "$MOUNT"
+mounted=false
+mv -f "$WORK/client.dmg" "$DMG"
+(cd "$BUILD" && shasum -a 256 "$(basename "$DMG")" > "$(basename "$DMG").sha256")
+cat "$DMG.sha256"

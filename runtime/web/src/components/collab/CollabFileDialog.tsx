@@ -49,7 +49,7 @@ export function CollabFileDialog({ rootId, rootPath, target, store, onFileClick,
       }}>
       <div className="collab-modal-head">
         <span className="collab-mono" title={filePath}>{filePath}</span>
-        <button type="button" className="collab-btn-secondary" onClick={onClose}>{t("idea.backToChat")}</button>
+        <button type="button" className="collab-btn-secondary" onClick={onClose}>{t("fileViewer.backToConversation")}</button>
       </div>
       {file ? (
         <div className="collab-modal-body collab-modal-body--file">

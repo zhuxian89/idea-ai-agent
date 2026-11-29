@@ -1,9 +1,9 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { WSStatus } from "../runtimeTypes";
 import { type FilePayload, fetchEditableFile, fetchFile, saveTextFile } from "../../services/file";
 import { FileEditStore } from "../../services/fileEditing";
 import { translateNow } from "../../i18n";
-import { ViewerSelection, AttachedFileContext, buildFileScrollKey } from "../fileNavigation";
+import { type FileConversationOrigin, ViewerSelection, AttachedFileContext, buildFileScrollKey } from "../fileNavigation";
 import { buildMatchInputFromPath, inferReadModeFromPlugin } from "../pluginInput";
 import { persistFileScrollPositions } from "../storagePrefs";
 import type { useAppFoundation } from "./useAppFoundation";
@@ -21,6 +21,8 @@ export function useFileViewerState({ appFoundationApi, currentRootApi, pluginSta
   const { currentRootIdRef } = currentRootApi;
   const { pluginQueryRef } = pluginStateApi;
 
+  const [fileConversation, setFileConversation] = useState<FileConversationOrigin | null>(null);
+  const fileReturnPosition = useRef<FileConversationOrigin | null>(null);
   const [fileEditStore] = useState(
     () => new FileEditStore({ load: fetchEditableFile, save: saveTextFile }),
   );
@@ -159,5 +161,5 @@ export function useFileViewerState({ appFoundationApi, currentRootApi, pluginSta
     }
   }, []);
 
-  return { attachedFileContext, buildAttachedFileContext, file, fileEditStore, handleViewerSelectionChange, refreshCurrentFileContent, rememberCurrentFileScroll, setAttachedFileContext, setFile, setStatus, setViewerSelection, status, viewerSelection };
+  return { fileConversation, setFileConversation, fileReturnPosition, attachedFileContext, buildAttachedFileContext, file, fileEditStore, handleViewerSelectionChange, refreshCurrentFileContent, rememberCurrentFileScroll, setAttachedFileContext, setFile, setStatus, setViewerSelection, status, viewerSelection };
 }

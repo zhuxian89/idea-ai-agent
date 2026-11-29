@@ -911,6 +911,7 @@
 </style>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="ui-prototype-group.css">
+  <link rel="stylesheet" href="ui-prototype-req.css">
 </head>
 <body data-theme="light">
 
@@ -922,9 +923,10 @@
     <button class="p-btn active" data-scene="quick-review">快速模式（运行详情）</button>
     <button class="p-btn" data-scene="quick-start">新建快速任务</button>
     <button class="p-btn" data-scene="group-chat">开大会</button>
+    <button class="p-btn" data-scene="req-chat">需求理解</button>
   </div>
   <div class="proto-group">
-    <button class="p-btn demo" id="demoBtn" onclick="state.scene === 'group-chat' ? restartGroupDemo() : toggleDemo()">▶ 演示步骤自动推进</button>
+    <button class="p-btn demo" id="demoBtn" onclick="state.scene === 'group-chat' ? restartGroupDemo() : state.scene === 'req-chat' ? reqToggleDemo() : toggleDemo()">▶ 演示步骤自动推进</button>
     <span class="proto-label" style="margin-left:8px;">设备</span>
     <button class="p-btn active" data-vp="desktop">桌面</button>
     <button class="p-btn" data-vp="idea">IDEA（左缘可拖宽）</button>
@@ -963,6 +965,13 @@
             <button class="new-run-btn" onclick="switchScene('quick-start')">＋ 新建协作任务</button>
           </div>
           <div class="run-list">
+            <button class="run-item" id="s-req-chat" hidden onclick="switchScene('req-chat')">
+              <span class="run-dot wait" id="reqRunDot"></span>
+              <div class="run-item-body">
+                <div class="run-item-title" id="reqRunTitle"></div>
+                <div class="run-item-sub" id="reqRunStatus"></div>
+              </div>
+            </button>
             <button class="run-item active" id="s-quick-review" onclick="switchScene('quick-review')">
               <span class="run-dot wait" id="quickRunDot"></span>
               <div class="run-item-body">
@@ -981,7 +990,7 @@
               <span class="run-dot"></span>
               <div class="run-item-body">
                 <div class="run-item-title" id="handoffRunTitle"></div>
-                <div class="run-item-sub">快速 · 由会议交接</div>
+                <div class="run-item-sub" id="handoffRunSub">快速 · 由会议交接</div>
               </div>
             </button>
           </div>
@@ -1041,6 +1050,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="ui-prototype-group.js"></script>
+<script src="ui-prototype-req.js"></script>
 <script>
 const CATALOG = {
   codex: {
@@ -1157,6 +1167,7 @@ const state = {
   ui: { sbOpen: true, sbW: 236, cardsW: null, ideaW: 760, detailCollapsed: false, stacked: false },
   newRun: {
     mode: "quick",
+    prep: { quick: false, group: true },
     templateName: "默认 · Codex 主写 + Claude 审",
     modified: false,
     members: [
@@ -1263,6 +1274,7 @@ function initControls() {
 
 /* ===== Navigation ===== */
 function switchScene(sc) {
+  if (sc === "req-chat" && !reqRun) { state.newRun.mode = "group"; sc = "quick-start"; }
   if (state.scene !== sc) state.cardsScroll = 0;
   state.scene = sc;
   state.level = "cards";
@@ -1272,7 +1284,7 @@ function switchScene(sc) {
   if ($("appShell").dataset.narrow === "1") state.ui.sbOpen = false;
   document.querySelectorAll("[data-scene]").forEach(b => b.classList.toggle("active", b.dataset.scene === sc));
   document.querySelectorAll(".run-item").forEach(el => el.classList.remove("active"));
-  const nav = $("s-" + sc);
+  const nav = $("s-" + (sc === "req-chat" ? reqTargetScene() || sc : sc));
   if (nav) nav.classList.add("active");
   render();
 }
@@ -1595,11 +1607,12 @@ function renderQuickStart() {
           `).join("")}
         </div>
 
+        ${nr.handoff ? "" : renderReqPrep("quick")}
         <div class="ab-box" style="padding:12px 14px;">
           <textarea class="ab-input" aria-label="快速模式任务说明" style="min-height:88px; font-size:13.5px;" placeholder="直接描述你要做的事…" oninput="state.newRun.task=this.value">${escapeHtml(nr.task)}</textarea>
           <div class="ab-foot">
             <span style="font-size:12px; color:var(--text-tertiary);">阶段间自动以项目内文档交接，全程可在右侧对话干预</span>
-            <button class="btn-primary" onclick="startQuickPrototype()">开始运行</button>
+            <button class="btn-primary" onclick="startQuickPrototype()">${nr.prep.quick && !nr.handoff ? "开始需求理解" : "开始运行"}</button>
           </div>
         </div>`}
       </div>
@@ -1790,6 +1803,9 @@ function applyPicker() {
     const m = setup.members[p.target.idx];
     m.agent = p.agent; m.model = p.model; m.effort = p.effort;
     setup.modified = true;
+  } else if (p.target?.kind === "req-run") {
+    Object.assign(reqRun.member, { agent: p.agent, model: p.model, effort: p.effort });
+    Object.assign(reqSetup.member, { agent: p.agent, model: p.model, effort: p.effort });
   } else if (p.target?.kind === "stream") {
     const s = STREAMS[state.sel];
     s.agent = p.agent; s.model = p.model; s.effort = p.effort;
@@ -1811,8 +1827,9 @@ function render() {
   renderSingleChat();
   if (state.scene === "single-chat") { applyLayout(); return; }
   const cp = $("cardsPane");
-  $("demoBtn").textContent = state.scene === "group-chat" ? "▶ 重跑会议示例" : state.run.demo ? "■ 停止演示" : "▶ 演示步骤自动推进";
-  if (state.scene === "quick-handoff") cp.innerHTML = renderHandoffQuickRun();
+  $("demoBtn").textContent = state.scene === "group-chat" ? "▶ 重跑会议示例" : state.scene === "req-chat" ? (reqDemoTimer ? "■ 停止演示" : "▶ 自动演示需求对话") : state.run.demo ? "■ 停止演示" : "▶ 演示步骤自动推进";
+  if (state.scene === "req-chat") cp.innerHTML = renderReqChat();
+  else if (state.scene === "quick-handoff") cp.innerHTML = renderHandoffQuickRun();
   else if (state.scene === "quick-review") cp.innerHTML = renderQuickReview();
   else if (state.scene === "quick-start") cp.innerHTML = renderQuickStart();
   else cp.innerHTML = renderGroupChat();
@@ -1822,6 +1839,7 @@ function render() {
   renderDetail();
   updateSidebarStatus();
   updateGroupSidebar();
+  updateReqSidebar();
   renderFollowChip();
 }
 

@@ -139,6 +139,7 @@ func (s *AppContext) RunStageTurn(ctx context.Context, req collab.StageTurnReque
 		Model:                  req.Model,
 		Mode:                   req.PermissionMode,
 		Effort:                 req.Effort,
+		FastService:            req.FastService,
 		PlanMode:               &planMode,
 		ReadOnly:               req.ReadOnly,
 		ExplicitRuntimeOptions: true,

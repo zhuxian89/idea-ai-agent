@@ -32,7 +32,7 @@ export function CollabRunModelBar({ meeting = false, items, agents, busy, onEdit
         const info = resolveCollabModelInfo(member.agent, member.model, agents, undefined, { resolveDefaultFromAgent: meeting });
         const permission = collabPermissionLabel(member, meeting, agents);
         const showPermission = !meeting && member.role !== "reviewer" && permission !== "沿用 Agent 配置";
-        const title = [label, info.agentLabel, info.modelLabel, member.effort, permission].filter(Boolean).join(" · ");
+        const title = [label, info.agentLabel, info.modelLabel, member.effort, member.fast_service === "on" ? "Fast" : "", permission].filter(Boolean).join(" · ");
         const Chip = onProcess ? "button" : "div";
         return <Chip key={member.slot_id || member.role}
           className={`collab-run-model-chip${availability.available ? "" : " invalid"}${onProcess ? " clickable" : ""}`}
@@ -45,7 +45,7 @@ export function CollabRunModelBar({ meeting = false, items, agents, busy, onEdit
             {activity && <span className="collab-model-dot" data-state="active" role="img" aria-label={activity} title={activity} />}
           </span>
           <span className="collab-run-model-value">
-            {compactCollabModelLabel(info)}{member.effort && <span className="collab-run-model-effort"> · {member.effort}</span>}
+            {compactCollabModelLabel(info)}{member.effort && <span className="collab-run-model-effort"> · {member.effort}</span>}{member.fast_service === "on" && <span className="collab-run-model-effort"> · Fast</span>}
           </span>
           {showPermission && <span className="collab-permission-tag">{permission}</span>}
           {!availability.available && <span className="collab-model-dot" data-state="error" role="img"

@@ -213,6 +213,7 @@ export function CollabTemplateModal({
                           model={slot.model || ""}
                           mode={slot.permission_mode || ""}
                           effort={slot.effort || ""}
+                          fastService={slot.fast_service || ""}
                           agents={agents}
                           menuPlacement="bottom"
                           viewportMenu
@@ -233,6 +234,9 @@ export function CollabTemplateModal({
                           }
                           onEffortChange={(nextEffort) =>
                             updateSlot(role, { effort: nextEffort || "" })
+                          }
+                          onFastServiceChange={(nextFast) =>
+                            updateSlot(role, { fast_service: nextFast || "" })
                           }
                         />
                       </div>

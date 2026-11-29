@@ -407,7 +407,7 @@ func (s *Service) runMeetingTurn(worker *meetingWorker, activeTurn *activeMeetin
 	}
 	s.meetingMu.Unlock()
 	result, turnErr := s.runner.RunStageTurn(ctx, StageTurnRequest{RootID: run.RootID, SessionKey: key,
-		Agent: member.Agent, Model: member.Model, Effort: member.Effort, PermissionMode: mode, ReadOnly: readOnly, SkipSwitchHint: true, MemberSlotID: member.SlotID,
+		Agent: member.Agent, Model: member.Model, Effort: member.Effort, FastService: member.FastService, PermissionMode: mode, ReadOnly: readOnly, SkipSwitchHint: true, MemberSlotID: member.SlotID,
 		Prompt: meetingPrompt(run, round, turn, standards), StreamFilter: filter,
 		OnRegistered: func() error {
 			s.meetingMu.Lock()
@@ -426,6 +426,13 @@ func (s *Service) runMeetingTurn(worker *meetingWorker, activeTurn *activeMeetin
 		OnText: func(delta string) { s.streamMeetingText(run, turn, live, delta) }})
 	turn.ReadOnlyState, _, turn.ReadOnlyNote = FinishReadOnlySnapshot(context.Background(), before, snapErr)
 	turn.Body = filter.VisibleText()
+	if turnErr == nil && !filter.SawToolActivity() &&
+		(turn.Kind == meetingProposal || turn.Kind == meetingReview || turn.Kind == meetingConfirm) {
+		// These prompts tell the member to open the meeting files first. Without a single
+		// tool call the text is the agent's own failure notice, not a statement. A follow-up
+		// answer may legitimately come from the session's context, so it is not checked.
+		turnErr = noToolActivityError("本轮发言", turn.Body)
+	}
 	turn.BlindReads = audit.paths()
 	turn.Agent = member.Agent
 	turn.Model = firstNonEmpty(result.ResolvedModel, member.Model)

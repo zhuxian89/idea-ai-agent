@@ -18,9 +18,11 @@ function TurnDiffSummaryInner({
   rootId,
   sessionKey,
   initialFile,
+  onOpenFile,
 }: {
   update: TurnDiffUpdate;
   initialFile?: string;
+  onOpenFile?: (path: string) => void;
   rootId?: string | null;
   sessionKey?: string | null;
 }) {
@@ -142,7 +144,7 @@ function TurnDiffSummaryInner({
                   <IdeaIconButton
                     label={t(isIdeaRuntime ? "session.openInIdea" : "remote.openFile")}
                     icon="open"
-                    onClick={() => openIdeaFile(rootId, file.path)}
+                    onClick={() => onOpenFile ? onOpenFile(file.path) : openIdeaFile(rootId, file.path)}
                   />
                 ) : null}
                 {canCompareFile && isIdeaRuntime ? (
@@ -191,7 +193,7 @@ function TurnDiffSummaryInner({
                 {rootId ? (
                   <button
                     type="button"
-                    onClick={() => openIdeaFile(rootId, selected.path)}
+                    onClick={() => onOpenFile ? onOpenFile(selected.path) : openIdeaFile(rootId, selected.path)}
                     style={{ marginLeft: "auto", border: "1px solid var(--border-color)", borderRadius: "6px", background: "transparent", color: "var(--accent-color)", padding: "3px 7px", cursor: "pointer", font: "inherit", whiteSpace: "nowrap" }}
                   >
                     {t(isIdeaRuntime ? "session.openInIdea" : "remote.openFile")}

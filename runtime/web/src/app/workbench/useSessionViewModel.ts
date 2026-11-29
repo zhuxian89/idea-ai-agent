@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from "react";
+import type { FileConversationOrigin } from "../fileNavigation";
 import { openIdeaFile } from "../../services/ideaBridge";
 import { buildBaseTimeline } from "../../hooks/useSessionStream";
 import { type Session, sessionService } from "../../services/session";
@@ -30,14 +31,14 @@ export function useSessionViewModel({ appFoundationApi, currentRootApi, sessionS
   const { selectedSessionSnapshot } = sessionRestoreApi;
 
   const handleSelectedSessionFileClick = useCallback(
-    (target: string | { path: string }) => {
+    (target: string | { path: string; conversation?: FileConversationOrigin }) => {
       const root =
         (selectedSessionRef.current?.root_id as string | undefined) ||
         currentRootIdRef.current;
       if (!root) return;
       const path = typeof target === "string" ? target : target?.path;
       if (!path) return;
-      openIdeaFile(root, path);
+      openIdeaFile(root, path, typeof target === "string" ? undefined : target.conversation);
     },
     [selectedSessionRef, currentRootIdRef],
   );
@@ -117,12 +118,12 @@ export function useSessionViewModel({ appFoundationApi, currentRootApi, sessionS
     rootSessionKey,
   ]);
   const handleDrawerSessionFileClick = useCallback(
-    (target: string | { path: string }) => {
+    (target: string | { path: string; conversation?: FileConversationOrigin }) => {
       const root = currentRootIdRef.current;
       if (!root) return;
       const path = typeof target === "string" ? target : target?.path;
       if (!path) return;
-      openIdeaFile(root, path);
+      openIdeaFile(root, path, typeof target === "string" ? undefined : target.conversation);
     },
     [currentRootIdRef],
   );

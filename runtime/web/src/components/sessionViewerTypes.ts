@@ -1,3 +1,5 @@
+import type { RefObject } from "react";
+import type { FileConversationOrigin } from "../app/fileNavigation";
 import { type TimelineItem } from "../hooks/useSessionStream";
 import type { ExchangeAux } from "../services/session";
 import type { AgentStatus } from "../services/agents";
@@ -61,7 +63,8 @@ export type SessionViewerProps = {
   rootPath?: string | null;
   interactionMode?: "main" | "drawer";
   targetSeq?: number;
-  onFileClick?: (file: { path: string; name?: string }) => void;
+  fileReturnPosition?: RefObject<FileConversationOrigin | null>;
+  onFileClick?: (file: { path: string; name?: string; conversation?: FileConversationOrigin }) => void;
   onRootClick?: (rootId: string) => void;
   onAskUserAnswer?: (input: {
     rootId: string;

@@ -129,11 +129,11 @@ func (s *Service) NextReview(ctx context.Context, rootID, runID string, expected
 		switch step.Role {
 		case RolePrimary:
 			if primary.Agent != "" {
-				step.SlotID, step.Agent, step.Model, step.Effort = primary.SlotID, primary.Agent, primary.Model, primary.Effort
+				step.SlotID, step.Agent, step.Model, step.Effort, step.FastService = primary.SlotID, primary.Agent, primary.Model, primary.Effort, primary.FastService
 			}
 		case RoleReviewer:
 			if reviewer.Agent != "" {
-				step.SlotID, step.Agent, step.Model, step.Effort = reviewer.SlotID, reviewer.Agent, reviewer.Model, reviewer.Effort
+				step.SlotID, step.Agent, step.Model, step.Effort, step.FastService = reviewer.SlotID, reviewer.Agent, reviewer.Model, reviewer.Effort, reviewer.FastService
 			}
 		}
 		step.DocPath = DocRelPath(r.ID, r.doc(map[string]string{StepReview: DocReview, StepResponse: DocResponse, StepDecisions: DocDecisions, StepFixTest: DocReport}[step.Key]))

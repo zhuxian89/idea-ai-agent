@@ -63,6 +63,8 @@ export function ActionBar({
   currentSession,
   pendingPlanMode = false,
   attachedFileContext,
+  readOnly = false,
+  onModelSelectionChange,
   canOpenSessionDrawer = false,
   sessionDrawerOpen = false,
   detachedBoundSession = false,
@@ -259,7 +261,7 @@ export function ActionBar({
 
   const selectedAgent = agents.find((item) => item.name === agent);
   const selectedDefaults = getAgentDefaults(selectedAgent, model);
-  const permissionChoices = compactWorkbench ? nativePermissionChoices(selectedAgent) : [];
+  const permissionChoices = compactWorkbench && !readOnly ? nativePermissionChoices(selectedAgent) : [];
   const effectiveAgentMode = agentMode || selectedDefaults.mode || permissionChoices[0]?.id || "";
   const selectedModelInfo =
     (selectedAgent?.models ?? []).find((item) => item.id === model)
@@ -272,6 +274,10 @@ export function ActionBar({
   const supportsServiceTier = !!selectedAgent?.supports_fast_service;
   const effectiveEffort = effort || selectedDefaults.effort;
   const effectiveFastService = fastService || selectedDefaults.fastService;
+  useEffect(() => {
+    if (agent) onModelSelectionChange?.({ agent, model, effort: supportsEffort ? effectiveEffort : undefined,
+      fast_service: supportsServiceTier ? effectiveFastService : undefined });
+  }, [agent, model, supportsEffort, effectiveEffort, supportsServiceTier, effectiveFastService, onModelSelectionChange]);
   const planModeActive = (!!currentSession?.plan_mode || pendingPlanMode) && mode !== "command";
   const planSessionKey = currentSession?.key || currentSession?.session_key || "";
   const planRootId = currentSession?.root_id || currentRootId || "";
@@ -1450,7 +1456,7 @@ export function ActionBar({
                         setFastService(defaults.fastService);
                       }
                     }}
-                    onModeChange={(nextAgentMode) => setAgentMode(nextAgentMode || "")}
+                    onModeChange={readOnly ? undefined : (nextAgentMode) => setAgentMode(nextAgentMode || "")}
                     onEffortChange={(nextEffort) => setEffort(nextEffort || "")}
                     fastService={effectiveFastService}
                     onFastServiceChange={(nextFastService) => setFastService(nextFastService || "")}

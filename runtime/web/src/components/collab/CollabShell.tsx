@@ -1,5 +1,6 @@
 import { CollabIcon, CollabIconButton } from "./CollabIcon";
 import { CollabFileChanges } from "./CollabFileChanges";
+import { RequirementPane } from "./RequirementPane";
 import { MeetingPane } from "./MeetingPane";
 import { defaultCollabMembers, MeetingMemberSettings } from "./MeetingMemberSettings";
 import type { MeetingAction, MeetingDecision } from "../../services/collabMeeting";
@@ -23,7 +24,7 @@ import { isRemoteWebUi } from "../../services/remoteUi";
 import { errorService } from "../../services/error";
 import { isUploadAbortError, uploadFiles, type UploadProgress } from "../../services/upload";
 import { sessionService } from "../../services/session";
-import type { PendingAttachment } from "../actionBarTypes";
+import type { ActionBarProps, PendingAttachment } from "../actionBarTypes";
 import { buildPendingAttachment } from "../actionBarUtils";
 import { AgentIcon } from "../AgentIcon";
 import { AgentSelector } from "../AgentSelector";
@@ -37,7 +38,7 @@ import { CollabSkillPicker } from "./CollabSkillPicker";
 import { CollabReviewAgainForm } from "./CollabReviewAgainForm";
 import { countSelectedSkills, filterVisibleSkillPaths } from "./collabSkillGrouping";
 import { CollabTemplateModal } from "./CollabTemplateModal";
-import { CollabRunList, type OtherProjectRuns } from "./CollabRunList";
+import { collabTaskRows, CollabRunList, type OtherProjectRuns } from "./CollabRunList";
 import { CollabRunModelsModal } from "./CollabRunModelsModal";
 import { CollabRunModelBar } from "./CollabRunModelBar";
 import { QuickDecisions, type QuickDecisionDraft } from "./QuickDecisions";
@@ -82,7 +83,8 @@ interface CollabShellProps {
   conversationSessionKey?: string;
   filePreview: React.ReactNode;
   conversationView: React.ReactNode;
-  composerView: React.ReactNode;
+  composerView: React.ReactElement<ActionBarProps>;
+  onOpenProjectFile: (root: string, path: string) => void;
   /** 侧栏底部的电脑状态、公网访问入口和版本号，由上层与单聊共用同一组件传入 */
   sidebarFooter?: React.ReactNode;
 }
@@ -142,6 +144,7 @@ export function CollabShell({
   filePreview,
   conversationView,
   composerView,
+  onOpenProjectFile,
   sidebarFooter,
 }: CollabShellProps) {
   const shellRef = useRef<HTMLDivElement>(null);
@@ -187,6 +190,7 @@ export function CollabShell({
   const [filterState, setFilterState] = useState<"all" | "wait" | "running">("all");
 
   const [draftMode, setDraftMode] = useState<CollabMode>("quick");
+  const [understand, setUnderstand] = useState({ quick: false, group: true });
   const [readyMode, setReadyMode] = useState<CollabMode | null>(null);
   const draftModeRef = useRef(draftMode);
   draftModeRef.current = draftMode;
@@ -206,6 +210,9 @@ export function CollabShell({
   const [otherRuns, setOtherRuns] = useState<Record<string, OtherProjectRuns>>({});
   const pendingOpenRef = useRef<{ rootId: string; runId: string } | null>(null);
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!activeRunId) setUnderstand({ quick: false, group: true });
+  }, [activeRunId, rootId]);
   const activeRunIdRef = useRef<string | null>(activeRunId);
   activeRunIdRef.current = activeRunId;
   const [loadedDetail, setDetail] = useState<CollabRunDetail | null>(null);
@@ -488,6 +495,10 @@ export function CollabShell({
   useEffect(() => {
     if (!latestRunEvent || latestRunEvent.rootId === rootId) return;
     const { rootId: eventRoot, run: incoming } = latestRunEvent;
+    if (incoming.mode === "requirement" && incoming.steps[0]?.requirement?.handed_run_id) {
+      void loadOtherRuns();
+      return;
+    }
     setOtherRuns((previous) => {
       const entry = previous[eventRoot];
       if (!entry || entry.state !== "ready") return previous;
@@ -504,7 +515,7 @@ export function CollabShell({
       }
       return { ...previous, [eventRoot]: { state: "ready", items } };
     });
-  }, [latestRunEvent, rootId]);
+  }, [latestRunEvent, rootId, loadOtherRuns]);
 
   // Load selected run detail
   const loadDetail = useCallback(
@@ -558,6 +569,9 @@ export function CollabShell({
   useEffect(() => {
     if (!latestRunEvent || latestRunEvent.rootId !== rootId) return;
     const incoming = latestRunEvent.run;
+    if (incoming.mode === "requirement" && incoming.steps[0]?.requirement?.handed_run_id) {
+      void refreshRuns();
+    }
     if (incoming.meeting_run_id) {
       setRuns((previous) => previous.map((run) => run.id === incoming.meeting_run_id
         ? { ...run, quick_run_id: incoming.id, quick_run_status: incoming.status } : run));
@@ -579,7 +593,7 @@ export function CollabShell({
       return next;
     });
     if (activeRunIdRef.current === incoming.id) void loadDetail(incoming.id);
-  }, [latestRunEvent, rootId, loadDetail]);
+  }, [latestRunEvent, rootId, loadDetail, refreshRuns]);
 
   const selectedRun = useMemo(() => {
     if (!activeRunId || !rootId) return null;
@@ -592,6 +606,8 @@ export function CollabShell({
     return latest;
   }, [activeRunId, loadedDetail, latestRunEvent, runs, rootId]);
 
+  const taskRows = useMemo(() => collabTaskRows(runs), [runs]);
+  const sourceRequirement = taskRows.find(({ run }) => run.id === activeRunId)?.requirement;
   const selectedDetail = loadedDetail?.run.id === selectedRun?.id &&
     loadedDetail?.run.root_id === selectedRun?.root_id ? loadedDetail : null;
   const meetingDetail = selectedRun?.mode === "group" && selectedDetail?.meeting ? selectedDetail : null;
@@ -740,6 +756,7 @@ export function CollabShell({
         agent: x.agent,
         model: x.model || "",
         effort: x.effort || "",
+        fast_service: x.fast_service || "",
         permission_mode: x.permission_mode || "",
       })),
       s: normalizeSkills(appliedTemplate.skill_paths || []),
@@ -750,6 +767,7 @@ export function CollabShell({
         agent: x.agent,
         model: x.model || "",
         effort: x.effort || "",
+        fast_service: x.fast_service || "",
         permission_mode: x.permission_mode || "",
       })),
       s: normalizeSkills(draftSkills),
@@ -922,6 +940,7 @@ export function CollabShell({
         normalizeSlotForSubmission(slot, agents),
       );
       const created = await collabService.startQuickRun({
+        ...(understand[draftMode] ? { understand_requirement: true } : {}),
         ...(draftMode === "group" ? { mode: draftMode, final_author_slot_id: meetingAuthor, max_rounds: meetingRounds, topic_mode: "multi" } : {}),
         root_id: targetRootId,
         task_prompt: finalTaskPrompt,
@@ -1377,6 +1396,7 @@ export function CollabShell({
     rootId: string;
     runId: string;
     title: string;
+    mode?: CollabRun["mode"];
   } | null>(null);
   const [deletingRun, setDeletingRun] = useState(false);
   const sidebarSwipeRef = useRef<{ x: number; y: number } | null>(null);
@@ -1394,6 +1414,7 @@ export function CollabShell({
       rootId: targetRoot,
       runId,
       title: target?.title || runId,
+      mode: target?.mode,
     });
   };
 
@@ -1451,10 +1472,11 @@ export function CollabShell({
         ? uploadProgress
           ? "正在上传附件..."
           : "正在启动..."
-        : draftMode === "group" ? "开始会议" : "开始一写一审"}
+        : understand[draftMode] ? "开始需求理解" : draftMode === "group" ? "开始会议" : "开始一写一审"}
     </button>
   );
 
+  const isRequirement = selectedRun?.mode === "requirement";
   const groupView = meetingDetail?.meeting && selectedRun && (
     <MeetingPane
       key={selectedRun.id} run={meetingDetail.run} meeting={meetingDetail.meeting} docs={meetingDetail.docs || []}
@@ -1585,7 +1607,7 @@ export function CollabShell({
             <CollabRunList
               projects={projects}
               currentRootId={rootId}
-              currentRuns={runs}
+              currentRows={taskRows}
               others={otherRuns}
               filter={filterState}
               activeRunId={activeRunId}
@@ -1673,8 +1695,8 @@ export function CollabShell({
         ref={workspaceRef}
         className="collab-workspace"
         data-mode={isStacked ? "stacked" : "split"}
-        data-level={stackedLevel}
-        data-single={activeRunId ? "0" : "1"}
+        data-level={isRequirement ? "cards" : stackedLevel}
+        data-single={activeRunId && !isRequirement ? "0" : "1"}
         data-detail={detailCollapsed ? "collapsed" : "open"}
       >
         <section className="collab-cards-pane">
@@ -1718,6 +1740,12 @@ export function CollabShell({
               </span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+              {sourceRequirement && (
+                <button type="button" className="collab-btn-secondary"
+                  onClick={() => openRunFromList(sourceRequirement.root_id, sourceRequirement.id)}>
+                  已确认需求
+                </button>
+              )}
               {selectedRun?.mode === "group" && !linkedRunId ? <div className="collab-head-actions" ref={setMeetingActionsHost} /> : null}
               {currentRun ? (
                 <>
@@ -1812,6 +1840,18 @@ export function CollabShell({
                     onClick={() => switchDraftMode("group")}>开大会</button>
                 </div>
                 {readyMode !== draftMode ? <div role="status" className="meeting-muted">正在读取全局模板…</div> : <>
+                <div className="collab-understand-option">
+                  <label>
+                    <input type="checkbox" checked={understand[draftMode]}
+                      onChange={(e) => setUnderstand({ ...understand, [draftMode]: e.target.checked })} />
+                    先做需求理解
+                  </label>
+                  <span>先聊清需求，确认文档后再开始。</span>
+                  <details>
+                    <summary>这是什么？</summary>
+                    你可以补充附件、修改文档。确认后，{draftMode === "quick" ? "快速模式会读取这份文件来执行任务" : "会议成员会读取这份文件来讨论议题"}。
+                  </details>
+                </div>
                 <div className="collab-template-row"
                   style={{
                     display: "flex",
@@ -1886,6 +1926,7 @@ export function CollabShell({
                             model={slot.model || ""}
                             mode={slot.permission_mode || ""}
                             effort={slot.effort || ""}
+                            fastService={slot.fast_service || ""}
                             agents={agents}
                             menuPlacement="bottom"
                             viewportMenu
@@ -1901,6 +1942,9 @@ export function CollabShell({
                             }
                             onEffortChange={(nextEffort) =>
                               handleUpdateDraftSlot(role, { effort: nextEffort || "" })
+                            }
+                            onFastServiceChange={(nextFast) =>
+                              handleUpdateDraftSlot(role, { fast_service: nextFast || "" })
                             }
                           />
                         </div>
@@ -2155,6 +2199,21 @@ export function CollabShell({
                 </>}
               </div>
             </div>
+          ) : isRequirement ? selectedDetail && (
+            <RequirementPane key={selectedRun.id} detail={selectedDetail} agents={agents}
+              conversation={hasBoundConversation ? conversationView : null}
+              composer={hasBoundConversation ? composerView : null}
+              onOpenFile={(path) => onOpenProjectFile(selectedRun.root_id, path)}
+              onOpenRun={(id) => {
+                openRunFromList(selectedRun.root_id, id);
+                void refreshRuns();
+              }}
+              onUpdate={(next) => {
+                if (currentRootIdRef.current === next.run.root_id && activeRunIdRef.current === selectedRun.id) {
+                  setDetail(next);
+                  void loadDetail(selectedRun.id);
+                }
+              }} />
           ) : selectedRun?.mode === "group" && !linked ? groupView : (
             /* Active Run Cards Stream */
             <div
@@ -2406,7 +2465,7 @@ export function CollabShell({
         </section>
 
         {/* Center-Right Splitter */}
-        {activeRunId && !isStacked && !detailCollapsed ? (
+        {activeRunId && !isRequirement && !isStacked && !detailCollapsed ? (
           <div
             className="collab-splitter"
             role="separator"
@@ -2420,7 +2479,7 @@ export function CollabShell({
         ) : null}
 
         {/* Right Pane: 100% Reused Single-Chat Conversation & Composer */}
-        {activeRunId ? (
+        {activeRunId && !isRequirement ? (
           <section className="collab-detail-pane">
             {detailCollapsed && !isStacked ? (
               <div className="collab-detail-rail">
@@ -2750,7 +2809,9 @@ export function CollabShell({
       <ConfirmDialog
         open={!!pendingDeleteRun}
         title="删除协作记录"
-        description={`确定删除「${pendingDeleteRun?.title || ""}」吗？将同时删除关联的阶段会话、交接文档（.mindfs/runs/...）与变更快照，删除后无法恢复。`}
+        description={pendingDeleteRun?.mode === "requirement"
+          ? `确定删除「${pendingDeleteRun.title}」吗？需求对话和 .mindfs/requirements/ 下的各版文档会一并删除。`
+          : `确定删除「${pendingDeleteRun?.title || ""}」吗？将同时删除关联的阶段会话、交接文档（.mindfs/runs/...）与变更快照，删除后无法恢复。`}
         confirmLabel={deletingRun ? "删除中…" : "确认删除"}
         cancelLabel="取消"
         danger

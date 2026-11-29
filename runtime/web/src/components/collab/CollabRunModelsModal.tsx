@@ -31,6 +31,7 @@ function slotChanged(a: CollabMemberSlot, b: CollabMemberSlot): boolean {
     (a.agent || "").trim() !== (b.agent || "").trim() ||
     (a.model || "").trim() !== (b.model || "").trim() ||
     (a.effort || "").trim() !== (b.effort || "").trim() ||
+    (a.fast_service || "") !== (b.fast_service || "") ||
     (a.permission_mode || "").trim() !== (b.permission_mode || "").trim()
   );
 }
@@ -211,6 +212,7 @@ export function CollabRunModelsModal({
                       model={slot.model || ""}
                       mode={isPrimary ? slot.permission_mode || "" : ""}
                       effort={slot.effort || ""}
+                      fastService={slot.fast_service || ""}
                       agents={agents}
                       menuPlacement="bottom"
                       viewportMenu
@@ -231,6 +233,9 @@ export function CollabRunModelsModal({
                       }
                       onEffortChange={(nextEffort) =>
                         updateSlot(id, { ...slot, effort: nextEffort || "" })
+                      }
+                      onFastServiceChange={(nextFast) =>
+                        updateSlot(id, { ...slot, fast_service: nextFast || "" })
                       }
                     />
                   </div>

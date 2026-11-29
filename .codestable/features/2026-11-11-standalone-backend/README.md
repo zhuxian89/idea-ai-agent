@@ -3,8 +3,17 @@
 
 ## 当前状态（2026-11-29）
 
+- 独立后台 `0.1.73` 准备发布，六平台正式流水线待验证。[发布记录](standalone-backend-implementation.md#0173-正式发布)
+
+- Windows x64 客户端 0.1.0 试用版已发布，公开附件为 EXE 安装器。GitHub Windows 运行器已使用最终安装器验证 PowerShell 5.1 下的后台下载、安装和登录任务注册。Windows 10、11 桌面交互与实际登录自启由作者验收。[下载 EXE](https://github.com/zhuxian89/idea-ai-agent/releases/download/windows-client-v0.1.0/LocalAIAgentClient-0.1.0-windows-x64-setup.exe) · [试用包与验证记录](standalone-backend-implementation.md#windows-x64-客户端第二轮最终交付)
+
+- 本机已安装 `0.1.72-local.2`。同一任务从需求理解交给会议或快速模式后，侧栏保留一行。桌面 Chrome 和手机视口 WebKit 均已用本机已有任务验证打开会议、回看确认稿与对话、返回会议。[本机验证](../../../build/reports/standalone-0.1.72-local.2-live-upgrade/live-row.log)
+
+- 需求理解已接入快速模式和开大会。快速默认跳过，会议默认启用。作者确认后，对应模式从原任务说明或会议议题读取确认稿，沿用本次模板的成员和模型。两条交接、跨模式交接和浏览器回归已通过。本机独立后台已安装 `0.1.72-local.1`。从单聊打开文件后，点查看器顶部「返回对话」回到原会话及阅读位置。已在实际服务用 Chrome 桌面和 WebKit 手机视口验证。[本机回执](../../../build/reports/standalone-0.1.72-local.1-live-upgrade/result.txt) [实现与验证](standalone-backend-implementation.md#需求理解与文件交接2026-11-29)
+
 - 独立后台 `0.1.72` 已正式发布并成为默认安装版本。六平台 24 个附件已通过静态校验和公开回读，旧库迁移、429 项前端测试、Linux systemd、macOS Apple Silicon 隔离安装和 Windows PowerShell 5.1 验证通过。旧版 `0.1.71` 已下架，IDEA 插件 `v0.1.27` 仍为 GitHub Latest。本版 Git 变更、历史和差异页已移除增删行数，2.44 GiB 备份回归通过。[正式版](https://github.com/zhuxian89/idea-ai-agent/releases/tag/standalone-v0.1.72) · [发布记录](standalone-backend-implementation.md#0172-正式发布2026-11-29)
 
+- **快速模式与开大会：代理没有干活就结束时，不再把它的回复当交付，当前步骤标为失败等人工重试（源码完成，`go test ./server/internal/collab ./server/internal/api/...` 与相关用例 `-race` 通过；尚未构建安装包、未用真实代理复现）。** 起因：Antigravity 把网络错误当普通回复文字返回，ACP 回合「正常结束」（日志 `send.done` 无错误），后台把 `⚠ There was a network issue…` 写成 `01-初次实现说明.md` 并继续审核；回应阶段同样，解析不到回应后把 R1–R6 全转成「有分歧」直到裁决。改动：① 输出过滤器记录工具调用次数（`MarkToolActivity` 计数、`SawToolActivity`），阶段提示都要求先读项目文件，零工具调用即失败，不写交接文档，步骤与运行标为失败并显示代理原话，沿用「继续」重试同一步（`stage_handoff.go`）；② 回应阶段整段没有可解析的 response 控制块直接失败，不再批量转「有分歧」（部分缺失仍按原规则，`prompts.go` 的 `parseResponseControl`）；③ 开大会成员的提案、互评、确认发言同样检查，失败为「等你处理」，不写发言文档，「回答点名」不检查（可能凭上下文作答，`meeting_worker.go`）。依据：本机历史 7 个正常阶段首个回合有 3–180 次工具调用，失败的 2 个为 0；Codex 及其他代理的阶段回合没有历史可对照。新增 `stage_no_work_test.go` 3 项，撤掉检查后均失败；测试里的假代理改为会产生工具调用。已知局限：代理先做了一部分再报错的情况抓不到。待验证：打包升级后用真实代理（可断网复现）确认三处失败展示与重试。
 - **独立后台 `0.1.71` 已正式发布并成为默认安装版本（2026-11-29，走 CI 一次性全绿通过；按要求未发布插件，插件 `v0.1.27` 保持 `Latest` 不动）。** 构建自 `05e6726`，`scripts/standalone/version.txt` 切换提交 `246866a`。包含多 Agent 对话项目文件链接接入单聊同款文件查看器弹窗（`CollabFileDialog`，支持「返回聊天」/Esc 回到原阶段、保留输入草稿与页面地址、覆盖会议源码引用与查看器内相对链接）及对应单聊/多 Agent 文件打开与会话恢复理顺。经 `release-standalone.yml` `mode=formal`（[Run 46204726598](https://github.com/zhuxian89/idea-ai-agent/actions/runs/46204726598)）通过旧库迁移与 `-race` 迁移测试、全量 Go 与全量前端测试、六平台 24 附件静态门禁、Linux 隔离安装与 systemd 自更新、macOS arm64 隔离安装、真实 Windows PowerShell 5.1 安装/升级/自更新与公开下载验证、24 个公开附件匿名逐字节回读及无参数默认在线安装验证；旧 `standalone-v0.1.70` 已归档快照后下架（Git 标签保留），插件 `v0.1.27` 保持 `Latest` 未变动。 [0.1.71 正式版](https://github.com/zhuxian89/idea-ai-agent/releases/tag/standalone-v0.1.71) · [发布记录](standalone-backend-implementation.md#0171-正式发布2026-11-29)
 
 - 多 Agent 项目文件链接已接入单聊同款文件查看器，可点「返回聊天」回到原阶段。桌面 Chrome、WebKit 和手机窄屏回归通过。2026-11-29 本机已安装测试版 `0.1.70-local.1`，从运行中的服务打开项目发布说明并返回原阶段通过。[验证记录](standalone-backend-implementation.md#多-agent-对话打开项目文件2026-11-28)

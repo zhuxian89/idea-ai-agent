@@ -1,0 +1,178 @@
+/* ===== 需求理解（快速模式 / 开大会 之前的可选对话） ===== */
+#s-req-chat[hidden] {
+  display: none;
+}
+
+.req-setup-note {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.req-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.req-doc.is-stale {
+  border-color: var(--amber-border);
+}
+
+.req-doc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.req-doc-head strong {
+  font-size: 14px;
+}
+
+.req-doc-head [hidden] {
+  display: none;
+}
+
+.req-doc-body {
+  width: 100%;
+  min-height: 280px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--code-bg);
+  color: var(--text);
+  font: 12.5px/1.7 var(--font-mono);
+  resize: vertical;
+  outline: none;
+}
+
+.req-doc-body:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.req-doc-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.req-doc-links {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.req-doc-links .g-link.is-strong {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.req-handoff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.req-handoff > span {
+  margin-right: auto;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.req-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.req-actions button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.g-bubble strong {
+  font-weight: 650;
+}
+
+.g-body .chat-tool {
+  max-width: 100%;
+}
+
+/* 快速模式 / 开大会 新建页里的「先做需求理解」选项 */
+.req-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 14px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.req-opt.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.req-opt-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.req-opt-main input {
+  margin: 3px 0 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.req-opt-main span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.req-opt-main strong {
+  font-size: 13.5px;
+}
+
+.req-opt-main small {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.req-opt-help {
+  padding-left: 26px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.req-opt-help summary {
+  width: fit-content;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.req-opt-help p {
+  margin: 6px 0 0;
+  line-height: 1.65;
+}
+
+.req-handoff .g-link {
+  padding: 4px 6px;
+}

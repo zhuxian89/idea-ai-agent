@@ -3,7 +3,7 @@ import { useI18n } from "../i18n";
 import { protectedJSON } from "../services/api";
 import { appPath } from "../services/base";
 import { openExternalURL } from "../services/platformNavigation";
-import { isMacAppRuntime, shouldEnablePWAInstall } from "../services/runtime";
+import { isDesktopAppRuntime, shouldEnablePWAInstall } from "../services/runtime";
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -251,7 +251,7 @@ export function useFileTreePWAAndTips({
         ? t("pwa.helpDeferred")
         : t("pwa.helpUnavailable");
 
-  const shouldShowInstallButton = !relayNoRelayer && !isNativeApp && !isMacAppRuntime() && !isKnownInstalled && !(isAndroidChrome && !deferredInstallPrompt);
+  const shouldShowInstallButton = !relayNoRelayer && !isNativeApp && !isDesktopAppRuntime() && !isKnownInstalled && !(isAndroidChrome && !deferredInstallPrompt);
   const shouldShowInstallHelp = !relayNoRelayer && !isNativeApp && shouldEnablePWAInstall() && (!!installHelp) && (isKnownInstalled || isIOS || isMacSafari || isDesktopChromium || deferredInstallPrompt !== null || (isAndroidChrome && !deferredInstallPrompt));
 
   const visibleRelayTips = React.useMemo(

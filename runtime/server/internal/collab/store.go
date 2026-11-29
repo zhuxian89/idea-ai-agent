@@ -44,24 +44,26 @@ const (
 )
 
 type StepCard struct {
-	ChangesSince  string   `json:"changes_since,omitempty"`
-	PreviousItems []string `json:"previous_items,omitempty"`
-	HighestItemID int      `json:"highest_item_id,omitempty"`
-	AuthorNote    string   `json:"author_note,omitempty"`
-	Key           string   `json:"key"`
-	Title         string   `json:"title"`
-	Role          string   `json:"role"`
-	SlotID        string   `json:"slot_id,omitempty"`
-	Agent         string   `json:"agent,omitempty"`
-	Model         string   `json:"model,omitempty"`
-	Effort        string   `json:"effort,omitempty"`
-	ReadOnly      bool     `json:"read_only,omitempty"`
-	SessionKey    string   `json:"session_key,omitempty"`
-	DocPath       string   `json:"doc_path,omitempty"`
-	Status        string   `json:"status"`
-	Summary       string   `json:"summary,omitempty"`
-	StartedAt     string   `json:"started_at,omitempty"`
-	FinishedAt    string   `json:"finished_at,omitempty"`
+	Requirement   *RequirementState `json:"requirement,omitempty"`
+	ChangesSince  string            `json:"changes_since,omitempty"`
+	PreviousItems []string          `json:"previous_items,omitempty"`
+	HighestItemID int               `json:"highest_item_id,omitempty"`
+	AuthorNote    string            `json:"author_note,omitempty"`
+	Key           string            `json:"key"`
+	Title         string            `json:"title"`
+	Role          string            `json:"role"`
+	SlotID        string            `json:"slot_id,omitempty"`
+	Agent         string            `json:"agent,omitempty"`
+	Model         string            `json:"model,omitempty"`
+	Effort        string            `json:"effort,omitempty"`
+	FastService   string            `json:"fast_service,omitempty"`
+	ReadOnly      bool              `json:"read_only,omitempty"`
+	SessionKey    string            `json:"session_key,omitempty"`
+	DocPath       string            `json:"doc_path,omitempty"`
+	Status        string            `json:"status"`
+	Summary       string            `json:"summary,omitempty"`
+	StartedAt     string            `json:"started_at,omitempty"`
+	FinishedAt    string            `json:"finished_at,omitempty"`
 }
 
 type Run struct {
@@ -102,11 +104,12 @@ type resolvedMemberModel struct {
 }
 
 type RunDetail struct {
-	Run            Run            `json:"run"`
-	ReviewItems    []ReviewItem   `json:"review_items"`
-	Docs           []string       `json:"docs,omitempty"`
-	ProgressAction string         `json:"progress_action,omitempty"`
-	Meeting        *MeetingDetail `json:"meeting,omitempty"`
+	RequirementDocument string         `json:"requirement_document,omitempty"`
+	Run                 Run            `json:"run"`
+	ReviewItems         []ReviewItem   `json:"review_items"`
+	Docs                []string       `json:"docs,omitempty"`
+	ProgressAction      string         `json:"progress_action,omitempty"`
+	Meeting             *MeetingDetail `json:"meeting,omitempty"`
 }
 
 const collabSelectRunColumns = `

@@ -37,6 +37,7 @@ type ControlStreamFilter struct {
 	deliverableBuf strings.Builder
 	postToolBuf    strings.Builder
 	afterTool      bool
+	toolActivity   int
 	blocks         []ControlBlock
 	flushed        bool
 	deliveryPath   string
@@ -67,7 +68,11 @@ func (f *ControlStreamFilter) RequireValidReviewBlock(round int, step *StepCard)
 // MarkToolActivity records a tool boundary so transitional pre-tool status
 // lines stay in the chat stream without polluting the saved deliverable doc.
 func (f *ControlStreamFilter) MarkToolActivity() {
-	if f == nil || f.flushed {
+	if f == nil {
+		return
+	}
+	f.toolActivity++
+	if f.flushed {
 		return
 	}
 	f.postToolBuf.Reset()
@@ -235,6 +240,11 @@ func (f *ControlStreamFilter) VisibleText() string {
 		return ""
 	}
 	return f.visibleBuf.String()
+}
+
+// SawToolActivity reports whether the agent called any tool during the turn.
+func (f *ControlStreamFilter) SawToolActivity() bool {
+	return f != nil && f.toolActivity > 0
 }
 
 // DeliverableText returns the final post-tool deliverable prose while falling

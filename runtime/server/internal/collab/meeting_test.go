@@ -19,6 +19,8 @@ import (
 type meetingTestRunner struct {
 	*fakeCollabRunner
 	respond func(context.Context, StageTurnRequest) (string, error)
+	// noToolCalls answers without opening any file, like an agent that failed to start.
+	noToolCalls bool
 }
 
 func (r *meetingTestRunner) RunStageTurn(ctx context.Context, req StageTurnRequest) (StageTurnResult, error) {
@@ -33,6 +35,9 @@ func (r *meetingTestRunner) RunStageTurn(ctx context.Context, req StageTurnReque
 	reply, err := r.respond(ctx, req)
 	if err != nil {
 		return StageTurnResult{}, err
+	}
+	if !r.noToolCalls {
+		req.StreamFilter.MarkToolActivity()
 	}
 	// Split the fence across two deltas just like a native stream can.
 	at := strings.Index(reply, "mindfs-control")

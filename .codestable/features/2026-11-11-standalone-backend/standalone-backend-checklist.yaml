@@ -1,8 +1,41 @@
 feature: 2026-11-11-standalone-backend
 status: in_progress
 entrypoint: README.md
-current_step: phone-meeting-setup
+current_step: requirement-task-row
 steps:
+- id: standalone-0173-formal
+  description: 六平台正式包、Windows 5.1、公开附件、默认安装入口与旧版下架。
+  status: in_progress
+- id: windows-client-010
+  description: R1 至 R9 源码修订完成。R9 在工作目录创建成功后才进入安装状态，失败可直接重试。取消时若目录已消失，保留文件系统原始错误。
+  status: done
+- id: windows-client-010-local-validation
+  description: 第二轮 R9 隔离回归 15 项、C# 契约 78 项、macOS XCTest 12 项、网页回归 9 项和安装回归 10 项通过。类型检查、资源路由、两项旧库检查和 net48 x64 Release 构建通过。
+  status: done
+- id: windows-client-010-package
+  description: 包含 R9 的 0.1.0 本地试用安装器与 ZIP 已生成并通过 SHA-256 校验。隔离 Wine 已核对新装、从首轮覆盖升级和卸载，两次装出的 5 个文件均与 ZIP 一致。
+  status: done
+- id: windows-client-010-desktop-acceptance
+  description: 由作者在 Windows 10 和 11 x64 验收临时目录故障后的原窗口重试与关闭、真实下载、WebView2、快捷键、附件、DPAPI 恢复和注册启动。步骤见 windows/README.md。
+  status: pending
+- id: windows-client-010-public-trial
+  description: Windows 试用版已公开发布 EXE。真实 Windows PowerShell 5.1 已验证最终包的脚本、重定向、后台安装与计划任务注册，匿名下载与本地成品逐字节一致。
+  status: done
+- id: windows-client-010-online-installer-ps51
+  description: scripts/install.ps1 和 scripts/standalone/download.ps1 随 main 更新固定在线入口。推送 main 前须在验证分支通过真实 Windows PowerShell 5.1 下载、校验和安装回归。
+  status: pending
+- id: windows-client-010-plugin-installer-ps51
+  description: 下次发布含 Windows 安装器的插件包（含通用包）前，对最终 ZIP 在真实 5.1 执行 verify-windows-plugin-installer.ps1，核验嵌入 installers/install.ps1 的 download.ps1。
+  status: pending
+- id: requirement-task-row
+  description: 本机 0.1.72-local.2 已安装。实测历史任务单行、回看确认稿与对话、返回会议，两种模式的文件交接与旧库迁移通过。
+  status: done
+- id: requirement-local-deployment
+  description: 本机 0.1.72-local.1 已安装。305 个 HTTP 资源与最终包一致，10 个项目可读，Relay 已连接。桌面 Chrome 与手机视口 WebKit 均从实际原型预览回到原会话和原滚动位置。已装程序使用隔离项目和模拟 Agent 验证两条文件交接。
+  status: done
+- id: requirement-handoff
+  description: 需求理解对话、版本文档和两种模式的文件交接已实现。已验证接收方从原入口读到作者确认稿、模板模型隔离、跨模式交接、重复确认和启动失败后重试。桌面及手机视口回归通过。线上模型与手机真机待验。安装记录见 requirement-local-deployment。
+  status: done
 - id: standalone-0172-formal-release
   description: 独立后台 0.1.72 已正式发布并通过默认在线安装（CI Run 46220493724，构建提交 aa0683a，默认版本提交 244374f）。旧库迁移及竞态、全量 Go 与 429 项前端测试、六平台 24 附件静态校验和公开回读、Linux systemd、macOS Apple Silicon 隔离安装及 Windows PowerShell 5.1 安装和升级通过。旧版 0.1.71 已归档下架，IDEA 插件 v0.1.27 保持 Latest。
   status: done

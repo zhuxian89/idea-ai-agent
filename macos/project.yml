@@ -42,6 +42,8 @@ targets:
     platform: macOS
     sources:
       - LocalAIAgentMacTests
+      - path: ../tests/desktop-client/contract.json
+        buildPhase: resources
       - ../apple-shared
       - path: LocalAIAgentMac
         excludes: [main.swift]

@@ -77,7 +77,7 @@ func (s *Service) StartMeeting(ctx context.Context, in StartMeetingInput) (RunDe
 	}
 	round := MeetingRound{RunID: run.ID, Number: 1, Inputs: []string{MeetingTopicDoc}}
 	round.addMembers(run, meetingProposal)
-	created, err := store.createMeeting(ctx, run, round)
+	created, err := store.createWithHandoff(ctx, run, &round, in.requirement)
 	if err != nil {
 		_, _ = CleanupRunDocs(root, run.ID, nil)
 		return RunDetail{}, err

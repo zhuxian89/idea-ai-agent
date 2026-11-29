@@ -2,7 +2,8 @@
 param(
     [string]$Version = "",
     [string]$Prefix = "",
-    [switch]$DeferStart
+    [switch]$DeferStart,
+    [scriptblock]$BeforeInstall
 )
 
 $ErrorActionPreference = "Stop"
@@ -93,6 +94,7 @@ try {
     $InstallArguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $WorkDir "$Bundle/install.ps1"))
     if ($Prefix) { $InstallArguments += @('-Prefix', $Prefix) }
     if ($DeferStart) { $InstallArguments += '-DeferStart' }
+    if ($BeforeInstall) { & $BeforeInstall }
     & $PowerShell @InstallArguments
     if ($LASTEXITCODE -ne 0) { throw "Local AI Agent installation failed." }
 } finally {

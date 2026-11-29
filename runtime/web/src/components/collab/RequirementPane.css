@@ -1,0 +1,91 @@
+.collab-understand-option,
+.requirement-head,
+.requirement-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.collab-understand-option label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.collab-understand-option span,
+.collab-understand-option details,
+.requirement-head span,
+.requirement-actions span {
+  color: var(--cb-text-sec);
+  font-size: 13px;
+}
+.collab-understand-option summary,
+.requirement-document summary {
+  cursor: pointer;
+}
+.requirement-pane,
+.requirement-chat,
+.requirement-document {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.requirement-pane {
+  padding: 8px 14px;
+  gap: 8px;
+  overflow: hidden;
+}
+.requirement-head nav {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+}
+.requirement-head button[aria-pressed="true"] {
+  color: var(--accent-color);
+}
+.requirement-chat[hidden] {
+  display: none;
+}
+.requirement-chat footer {
+  flex: none;
+}
+.requirement-chat .requirement-actions {
+  justify-content: flex-end;
+  margin-block: 4px;
+}
+.requirement-document {
+  gap: 10px;
+  overflow: auto;
+}
+.requirement-document textarea {
+  flex: 1 0 120px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  color: inherit;
+  background: var(--cb-surface);
+  border: 1px solid var(--cb-card-border);
+  border-radius: 8px;
+  font: inherit;
+  line-height: 1.6;
+  resize: none;
+}
+.requirement-pane p {
+  margin: 0;
+}
+.requirement-pane [role="alert"] {
+  color: var(--danger-color, #cb4c46);
+}
+@media (max-width: 640px) {
+  .requirement-pane {
+    padding: 8px;
+  }
+  .requirement-pane button,
+  .collab-understand-option label {
+    min-height: 40px;
+  }
+  .requirement-document textarea {
+    font-size: 16px;
+  }
+}

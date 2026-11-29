@@ -34,12 +34,23 @@ const (
 const meetingAgentDefaultMode = "agent-default"
 
 type MemberSlot struct {
-	SlotID         string `json:"slot_id"`
-	Role           string `json:"role"`
-	Agent          string `json:"agent"`
-	Model          string `json:"model,omitempty"`
-	Effort         string `json:"effort,omitempty"`
+	SlotID string `json:"slot_id"`
+	Role   string `json:"role"`
+	Agent  string `json:"agent"`
+	Model  string `json:"model,omitempty"`
+	Effort string `json:"effort,omitempty"`
+	// FastService is "on", "off" or empty (agent default). Only agents that support it use it.
+	FastService    string `json:"fast_service,omitempty"`
 	PermissionMode string `json:"permission_mode,omitempty"`
+}
+
+// normalizeFastService keeps only the two explicit choices; anything else means "agent default".
+func normalizeFastService(value string) string {
+	switch v := strings.ToLower(strings.TrimSpace(value)); v {
+	case "on", "off":
+		return v
+	}
+	return ""
 }
 
 type Template struct {
@@ -57,6 +68,7 @@ type Template struct {
 }
 
 type TemplateSnapshot struct {
+	RequirementRunID  string       `json:"requirement_run_id,omitempty"`
 	TemplateID        string       `json:"template_id,omitempty"`
 	TemplateName      string       `json:"template_name,omitempty"`
 	Mode              string       `json:"mode"`
@@ -357,6 +369,7 @@ func normalizeLegacyTemplate(item Template, now time.Time) (Template, error) {
 		item.Members[i].Agent = strings.TrimSpace(item.Members[i].Agent)
 		item.Members[i].Model = strings.TrimSpace(item.Members[i].Model)
 		item.Members[i].Effort = strings.TrimSpace(item.Members[i].Effort)
+		item.Members[i].FastService = normalizeFastService(item.Members[i].FastService)
 		item.Members[i].PermissionMode = strings.TrimSpace(item.Members[i].PermissionMode)
 		if item.Members[i].SlotID == "" {
 			if item.Members[i].Role != "" {

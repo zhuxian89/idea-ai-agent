@@ -57,6 +57,7 @@ export function SelectedSessionView({ workbenchLayoutApi, currentRootApi, sessio
           selectedSession?.root_id || currentRootId || ""
         ]?.root_path || null
       }
+      fileReturnPosition={fileViewerStateApi.fileReturnPosition}
       onFileClick={handleSelectedSessionFileClick}
       onRootClick={(root) => {
         void actionHandlers.open_dir({

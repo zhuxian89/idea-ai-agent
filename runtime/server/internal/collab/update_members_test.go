@@ -288,6 +288,7 @@ func (r *cancelableCollabRunner) RunStageTurn(ctx context.Context, req StageTurn
 		return StageTurnResult{}, err
 	}
 	if req.StreamFilter != nil {
+		req.StreamFilter.MarkToolActivity()
 		delta := req.StreamFilter.Push(raw)
 		if req.OnText != nil && delta != "" {
 			req.OnText(delta)

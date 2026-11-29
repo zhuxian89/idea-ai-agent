@@ -370,6 +370,7 @@ func (h *HTTPHandler) Routes() http.Handler {
 	r.Get("/api/collab/runs/{id}", h.protectedEndpoint(h.handleCollabRunGet))
 	r.Put("/api/collab/runs/{id}/members", h.protectedEndpoint(h.handleCollabRunMembersUpdate))
 	r.Get("/api/collab/runs/{id}/docs/*", h.protectedEndpoint(h.handleCollabRunDocGet))
+	r.Post("/api/collab/runs/{id}/requirement", h.protectedEndpoint(h.handleCollabRequirement))
 	r.Post("/api/collab/runs/{id}/meeting", h.protectedEndpoint(h.handleCollabMeetingAction))
 	r.Get("/api/collab/runs/{id}/changes", h.protectedEndpoint(h.handleCollabChanges))
 	r.Post("/api/collab/runs/{id}/review-again", h.protectedEndpoint(h.handleCollabNextReview))

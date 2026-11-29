@@ -17,7 +17,7 @@ type Deps = {
 export function useFileViewerActions({ appFoundationApi, currentRootApi, fileViewerStateApi, gitApi, actionHandlersApi }: Deps) {
   const { dismissedSelectionFileRef, lastViewerSelectionRef, viewerSelectionRef } = appFoundationApi;
   const { currentRootIdRef } = currentRootApi;
-  const { buildAttachedFileContext, file, setAttachedFileContext, setViewerSelection, viewerSelection } = fileViewerStateApi;
+  const { buildAttachedFileContext, file, fileConversation, setAttachedFileContext, setViewerSelection, viewerSelection } = fileViewerStateApi;
   const { gitDiff, setGitDiff } = gitApi;
   const { actionHandlers } = actionHandlersApi;
 
@@ -122,9 +122,9 @@ export function useFileViewerActions({ appFoundationApi, currentRootApi, fileVie
       if (!file) return;
       const root = file.root || currentRootIdRef.current;
       if (!root) return;
-      actionHandlers.open({ path, root });
+      actionHandlers.open({ path, root, conversation: fileConversation });
     },
-    [file, actionHandlers],
+    [file, fileConversation, actionHandlers],
   );
   const handleGitDiffPathClick = useCallback(
     (path: string) => {

@@ -30,11 +30,34 @@ func (s *Service) handoffTurn(ctx context.Context, root string, run Run, step *S
 		prompt = fmt.Sprintf("请读取项目文件 `%s`，完成任务并自测。", inputPath)
 	}
 	result, err := s.runner.RunStageTurn(ctx, StageTurnRequest{RootID: run.RootID, SessionKey: step.SessionKey,
-		Agent: step.Agent, Model: step.Model, Effort: step.Effort, PermissionMode: permissionMode, ReadOnly: step.ReadOnly, Prompt: prompt, StreamFilter: output})
+		Agent: step.Agent, Model: step.Model, Effort: step.Effort, FastService: step.FastService, PermissionMode: permissionMode, ReadOnly: step.ReadOnly, Prompt: prompt, StreamFilter: output})
 	result.VisibleText = output.VisibleText()
 	result.DeliverableText = output.DeliverableText()
 	result.Blocks = output.Blocks()
+	if err == nil && !output.SawToolActivity() {
+		// Every stage prompt tells the agent to open a project file first, so a turn
+		// without a single tool call never read its input. The text it returned is
+		// the agent's own failure notice (for example a network error), not a deliverable.
+		return result, noToolActivityError(step.Title, result.VisibleText)
+	}
 	return result, err
+}
+
+// replyExcerpt shortens an agent reply for a failure message.
+func replyExcerpt(reply string) string {
+	reply = strings.TrimSpace(reply)
+	if runes := []rune(reply); len(runes) > 300 {
+		return string(runes[:300]) + "…"
+	}
+	return reply
+}
+
+func noToolActivityError(stageTitle, reply string) error {
+	reply = replyExcerpt(reply)
+	if reply == "" {
+		return fmt.Errorf("代理没有读取任何文件就结束了，未完成%s，也没有回复内容", stageTitle)
+	}
+	return fmt.Errorf("代理没有读取任何文件就结束了，未完成%s。它的回复：%s", stageTitle, reply)
 }
 
 func implementationInstructions(run Run) string {

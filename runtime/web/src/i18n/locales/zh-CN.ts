@@ -395,6 +395,7 @@ export const zhCN = {
   "fileViewer.downloadStarted": "下载已开始，请查看浏览器下载栏",
   "fileViewer.downloadFailed": "下载失败",
   "fileViewer.downloadFile": "下载文件",
+  "fileViewer.backToConversation": "返回对话",
   "fileViewer.viewMode": "文件查看方式",
   "fileViewer.source": "源码",
   "fileViewer.preview": "预览",

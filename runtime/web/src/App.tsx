@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { basenameOfPath } from "./app/fileNavigation";
+import { basenameOfPath, type FileConversationOrigin } from "./app/fileNavigation";
 import { ActionBar } from "./components/ActionBar";
 import { BottomSheet } from "./components/BottomSheet";
 import { FileTree } from "./components/FileTree";
@@ -151,7 +151,7 @@ export function App(props: AppProps) {
   useEffect(() => {
     if (isIdeaRuntime) return;
     const openFile = (event: Event) => {
-      const target = (event as CustomEvent<{ root: string; path: string }>).detail;
+      const target = (event as CustomEvent<{ root: string; path: string; conversation?: FileConversationOrigin }>).detail;
       if (collabOpen) setPreviewFile(target);
       else void actionHandlers.open(target);
     };
@@ -244,6 +244,7 @@ export function App(props: AppProps) {
           onWaitingCountChange={setCollabWaitingCount}
           onBindStageSession={bindStageSession}
           onExit={() => { setPreviewFile(null); closeCollab(); }}
+          onOpenProjectFile={(root, path) => setPreviewFile({ root, path })}
           filePreview={previewFile && (
             <CollabFileDialog key={JSON.stringify([previewFile.root, previewFile.path])}
               target={previewFile.path} rootId={previewFile.root}

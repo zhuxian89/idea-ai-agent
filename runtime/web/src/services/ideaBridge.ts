@@ -1,3 +1,4 @@
+import type { FileConversationOrigin } from "../app/fileNavigation";
 import { restoreIdeaAppearance, setIdeaTheme } from "./appearance";
 export { persistIdeaLocale } from "./ideaPreferences";
 
@@ -95,9 +96,9 @@ export function requestIdeaFileContext(): void {
   postToHost({ action: "addFileContext" });
 }
 
-export function openIdeaFile(rootId: string, path: string): void {
+export function openIdeaFile(rootId: string, path: string, conversation?: FileConversationOrigin): void {
   if (!isIdeaRuntime) {
-    window.dispatchEvent(new CustomEvent("ideaRemoteOpenFile", { detail: { root: rootId, path } }));
+    window.dispatchEvent(new CustomEvent("ideaRemoteOpenFile", { detail: { root: rootId, path, conversation } }));
     return;
   }
   postToHost({ action: "openFile", rootId, path });

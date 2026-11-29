@@ -309,3 +309,26 @@ test("PowerShell: download, verify, and invoke the package installer for x64 and
     await checked(pwsh, ["-NoProfile", "-File", parser, path.join(root, file)]);
   }
 });
+
+test("desktop installation claims the stage before package registration and can retry a cancelled download", async t => {
+  const ps = process.env.INSTALL_TEST_POWERSHELL || (process.platform === "win32" ? "powershell.exe" : "pwsh");
+  const f = await fixture(t);
+  const env = { ...f.env, PROCESSOR_ARCHITECTURE: "AMD64", INSTALL_TEST_TRACE: path.join(f.directory, "trace"),
+    STAGE_ROOT: f.directory, IDE_AGENT_DATA_DIR: path.join(f.directory, "data"), MINDFS_AGENTS_CONFIG: path.join(f.directory, "agents.json") };
+  delete env.PROCESSOR_ARCHITEW6432;
+  await archive(f, "1.2.3", "windows-amd64", true);
+  const command = `$ErrorActionPreference='Stop'
+    & ./scripts/install.ps1 -BundledDownloader (Resolve-Path ./scripts/standalone/download.ps1) -Version 1.2.3 -Prefix (Join-Path $env:STAGE_ROOT 'installed') -DeferStart -BeforeInstall {
+      [IO.File]::Move((Join-Path $env:STAGE_ROOT 'pending'),(Join-Path $env:STAGE_ROOT 'installing'))
+    }`;
+  let cancelled;
+  try { cancelled = await run(ps, ["-NoProfile", "-Command", command], env); }
+  catch (err) { if (err.code !== "ENOENT") throw err; return t.skip("PowerShell is unavailable"); }
+  assert.notEqual(cancelled.code, 0);
+  await assert.rejects(readFile(env.INSTALL_TEST_TRACE), {code:"ENOENT"});
+  await writeFile(path.join(f.directory, "pending"), "this download");
+  await checked(ps, ["-NoProfile", "-Command", command], env);
+  assert.equal(await readFile(path.join(f.directory, "installing"), "utf8"), "this download");
+  assert.equal((await readFile(path.join(f.directory, "installed/deferred.txt"), "utf8")).trim(), "true");
+  assert.equal((await readFile(env.INSTALL_TEST_TRACE, "utf8")).trim().split(/\r?\n/).length, 1);
+});

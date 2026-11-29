@@ -396,6 +396,7 @@ export const enUS = {
   "fileViewer.downloadStarted": "Download started. Check your browser downloads.",
   "fileViewer.downloadFailed": "Download failed",
   "fileViewer.downloadFile": "Download file",
+  "fileViewer.backToConversation": "Back to conversation",
   "fileViewer.viewMode": "File view",
   "fileViewer.source": "Source",
   "fileViewer.preview": "Preview",

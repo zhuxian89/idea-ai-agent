@@ -38,6 +38,7 @@ function MeetingMemberFields({ slot, alias, agents, unavailable, update }: {
       agent={slot.agent}
       model={slot.model || ""}
       effort={slot.effort || ""}
+      fastService={slot.fast_service || ""}
       agents={agents}
       menuPlacement="bottom"
       viewportMenu
@@ -48,6 +49,7 @@ function MeetingMemberFields({ slot, alias, agents, unavailable, update }: {
       warnUnavailable={Boolean(unavailable)}
       onAgentChange={(agent, model) => update(normalizeSlotAfterAgentChange(slot, agent, model, agents))}
       onEffortChange={(effort) => update({ ...slot, effort })}
+      onFastServiceChange={(fast) => update({ ...slot, fast_service: fast || "" })}
     />
     <label className="meeting-permission">
       权限

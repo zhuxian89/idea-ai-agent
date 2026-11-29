@@ -234,6 +234,7 @@ export function normalizeSlotAfterAgentChange(
     agent: nextAgent,
     model: cleanedModel,
     effort: nextEffort,
+    fast_service: nextAgent === prevSlot.agent ? prevSlot.fast_service : undefined,
     permission_mode: nextAgent === prevSlot.agent ? prevSlot.permission_mode : undefined,
   };
 }

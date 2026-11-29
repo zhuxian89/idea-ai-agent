@@ -41,6 +41,8 @@ export type QueuedMessageInfo = {
 export type WSStatus = "connecting" | "connected" | "reconnecting" | "disconnected";
 
 export type ActionBarProps = {
+  readOnly?: boolean;
+  onModelSelectionChange?: (selection: { agent: string; model: string; effort?: string; fast_service?: string }) => void;
   compactWorkbench?: boolean;
   status?: WSStatus;
   agentsVersion?: number;

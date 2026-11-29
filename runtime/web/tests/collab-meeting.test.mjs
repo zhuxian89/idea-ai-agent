@@ -309,7 +309,8 @@ test("开大会群聊与附件点名、多议题逐项裁决并实现、单议�
   }
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok((await page.locator(".meeting-mode-switch").boundingBox()).height <= 36);
-  assert.ok((await page.getByRole("button", { name: "开始会议", exact: true }).boundingBox()).height >= 44);
+  await expect(page.getByRole("checkbox", { name: "先做需求理解" })).toBeChecked();
+  assert.ok((await page.getByRole("button", { name: "开始需求理解", exact: true }).boundingBox()).height >= 44);
   await leads.first().click();
   await expect(leads.first()).toHaveAttribute("aria-pressed", "true");
   await leads.last().click();
@@ -340,6 +341,7 @@ test("开大会群聊与附件点名、多议题逐项裁决并实现、单议�
   await expect(memberEditor.getByLabel("成员2权限")).toHaveValue("agent-default");
   await memberEditor.getByRole("button", { name: "确定" }).click();
   if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, "phone-meeting-setup.png") });
+  await page.getByRole("checkbox", { name: "先做需求理解" }).uncheck();
   await page.getByRole("button", { name: "开始会议", exact: true }).click();
   const supplement = page.getByRole("textbox", { name: "会议补充" });
   await expect(supplement).toBeVisible();
@@ -390,6 +392,7 @@ test("开大会群聊与附件点名、多议题逐项裁决并实现、单议�
   await expect(page.getByLabel("成员1权限")).toHaveValue("");
   await page.getByLabel("成员2权限").selectOption("agent-default");
   await page.getByPlaceholder("输入会议议题", { exact: false }).fill("如何升级已有数据");
+  await page.getByRole("checkbox", { name: "先做需求理解" }).uncheck();
   await page.getByRole("button", { name: "开始会议", exact: true }).click();
   await expect(page.getByLabel("会议流程")).toBeVisible();
   assert.equal(detail.run.snapshot.topic_mode, "multi");
@@ -445,7 +448,7 @@ test("开大会群聊与附件点名、多议题逐项裁决并实现、单议�
   await citation.click();
   const citedFile = page.getByRole("dialog", { name: "src/app.go" });
   await expect(citedFile.locator("code")).toContainText("package main");
-  await citedFile.getByRole("button", { name: "返回聊天" }).click();
+  await citedFile.getByRole("button", { name: "返回对话" }).click();
   await expect(citation).toBeVisible();
   await firstItem.getByRole("button", { name: "看交付文件" }).first().click();
   const docModal = page.locator(".collab-modal--doc");
@@ -577,6 +580,7 @@ test("开大会群聊与附件点名、多议题逐项裁决并实现、单议�
   await expect(page.getByLabel("讨论方式")).toHaveCount(0);
   const topic = "为什么会重复发送消息？";
   await page.getByPlaceholder("输入会议议题", { exact: false }).fill(topic);
+  await page.getByRole("checkbox", { name: "先做需求理解" }).uncheck();
   await page.getByRole("button", { name: "开始会议", exact: true }).click();
   await expect(page.getByLabel("当前轮次")).toContainText("多议题");
   // 模拟重新打开已存的单议题会议，保留历史裁决路径。
@@ -640,6 +644,7 @@ test("开大会群聊与附件点名、多议题逐项裁决并实现、单议�
   await page.getByRole("button", { name: "开大会", exact: true }).click();
   await expect(page.getByLabel("讨论方式")).toHaveCount(0);
   await page.getByPlaceholder("输入会议议题", { exact: false }).fill("多条目折叠与一键否决验证");
+  await page.getByRole("checkbox", { name: "先做需求理解" }).uncheck();
   await page.getByRole("button", { name: "开始会议", exact: true }).click();
   finishRound(detail);
   const overrideRound = detail.meeting.rounds[0];

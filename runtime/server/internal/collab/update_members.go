@@ -362,6 +362,7 @@ func applyMemberSlotUpdates(existing []MemberSlot, updates []MemberSlot, mode st
 		updated.Agent = agentName
 		updated.Model = strings.TrimSpace(upd.Model)
 		updated.Effort = strings.TrimSpace(upd.Effort)
+		updated.FastService = normalizeFastService(upd.FastService)
 		updated.PermissionMode = strings.TrimSpace(upd.PermissionMode)
 		if mode == ModeQuick && updated.Role == RoleReviewer {
 			updated.PermissionMode = ""
@@ -431,6 +432,7 @@ func syncQuickRunPendingSteps(run *Run, changedSlots map[string]bool) {
 				step.Agent = primary.Agent
 				step.Model = primary.Model
 				step.Effort = primary.Effort
+				step.FastService = primary.FastService
 			}
 		case RoleReviewer:
 			if reviewer.Agent != "" {
@@ -438,6 +440,7 @@ func syncQuickRunPendingSteps(run *Run, changedSlots map[string]bool) {
 				step.Agent = reviewer.Agent
 				step.Model = reviewer.Model
 				step.Effort = reviewer.Effort
+				step.FastService = reviewer.FastService
 			}
 		}
 	}
@@ -483,6 +486,7 @@ func mergeLatestQuickMembers(dst *Run, latest Run, activeStepKey string) {
 				step.Agent = primary.Agent
 				step.Model = primary.Model
 				step.Effort = primary.Effort
+				step.FastService = primary.FastService
 			}
 		case RoleReviewer:
 			if reviewer.Agent != "" {
@@ -490,6 +494,7 @@ func mergeLatestQuickMembers(dst *Run, latest Run, activeStepKey string) {
 				step.Agent = reviewer.Agent
 				step.Model = reviewer.Model
 				step.Effort = reviewer.Effort
+				step.FastService = reviewer.FastService
 			}
 		}
 	}

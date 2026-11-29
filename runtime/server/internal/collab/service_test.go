@@ -29,6 +29,9 @@ type fakeCollabRunner struct {
 	deletedSessions []string
 	handler         func(callIndex int, req StageTurnRequest) (string, error)
 	beforeRootPath  func()
+	// noToolCalls makes the fake agent answer without opening any file, the way an
+	// agent does when it fails before starting work. Real agents always call a tool.
+	noToolCalls bool
 }
 
 func (f *fakeCollabRunner) StageTurnActive(string, string) bool { return false }
@@ -58,6 +61,9 @@ func (f *fakeCollabRunner) RunStageTurn(_ context.Context, req StageTurnRequest)
 		return StageTurnResult{}, err
 	}
 	// A stage's normal prose must reach the author as it arrives; only the machine block stays hidden.
+	if !f.noToolCalls {
+		req.StreamFilter.MarkToolActivity()
+	}
 	var transcript strings.Builder
 	body, control, hasBlock := strings.Cut(raw, "```mindfs-control")
 	transcript.WriteString(req.StreamFilter.Push(body))

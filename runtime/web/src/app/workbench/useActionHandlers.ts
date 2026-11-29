@@ -48,7 +48,7 @@ export function useActionHandlers({ appFoundationApi, workbenchLayoutApi, curren
   const { setDrawerOpenForRoot, setMainViewPreferenceForRoot, setSelectedSession, setSelectedSessionLoading } = sessionSelectionApi;
   const { entriesByPathRef, formatDirectoryLoadError, normalizeTreeResponse, refreshTreeDir, setEntriesByPath, setExpanded, setMainDirectoryError, setMainEntries, setSelectedDir, setSelectedDirKey, treeCacheKey } = projectTreeApi;
   const { setPluginBypass, setPluginQuery } = pluginStateApi;
-  const { file, rememberCurrentFileScroll, setFile } = fileViewerStateApi;
+  const { file, setFileConversation, rememberCurrentFileScroll, setFile } = fileViewerStateApi;
   const { handleRelayNavigationFailure } = relayConnectionApi;
   const { managedRootByIdRef } = managedRootsApi;
   const { loadSessionsForRoot, sessions } = sessionListApi;
@@ -70,6 +70,7 @@ export function useActionHandlers({ appFoundationApi, workbenchLayoutApi, curren
           rootInfo?.root_path,
         );
         if (!path || !root) return;
+        setFileConversation(params.conversation ?? null);
         setMainViewPreferenceForRoot(String(root), "file");
         rememberCurrentFileScroll();
         setGitDiff(null);
@@ -256,6 +257,7 @@ export function useActionHandlers({ appFoundationApi, workbenchLayoutApi, curren
           forceDirectory = !!params.forceDirectory,
           suppressTreeExpand = !!params.suppressTreeExpand;
         if (!path || !rootParam) return;
+        setFileConversation(null);
         setGitDiff(null);
         const isActuallyRoot = params.isRoot === true;
         const root = isActuallyRoot ? path : rootParam;

@@ -26,6 +26,7 @@ export interface CollabMemberSlot {
   agent: string;
   model?: string;
   effort?: string;
+  fast_service?: "" | "on" | "off";
   permission_mode?: string;
 }
 
@@ -64,7 +65,32 @@ export interface CollabSkillSummary {
   source: string;
 }
 
+export interface RequirementState {
+  revision: number;
+  version: number;
+  document_revision: number;
+  handed_run_id?: string;
+  handed_mode?: CollabMode;
+}
+
+export interface RequirementAction {
+  action: "message" | "generate" | "save" | "handoff";
+  version: number;
+  revision: number;
+  text?: string;
+  agent?: string;
+  model?: string;
+  effort?: string;
+  fast_service?: string;
+  document?: string;
+  base_document?: string;
+  target_mode?: CollabMode;
+  template_id?: string;
+  alternate_members?: CollabMemberSlot[];
+}
+
 export interface CollabStepCard {
+  requirement?: RequirementState;
   key: string;
   title: string;
   role: string;
@@ -72,6 +98,7 @@ export interface CollabStepCard {
   agent?: string;
   model?: string;
   effort?: string;
+  fast_service?: "" | "on" | "off";
   read_only?: boolean;
   author_note?: string;
   session_key?: string;
@@ -107,12 +134,13 @@ export interface CollabRun {
   round?: number;
   id: string;
   root_id: string;
-  mode: CollabMode;
+  mode: CollabMode | "requirement";
   title: string;
   task_prompt: string;
   template_id?: string;
   template_name?: string;
   snapshot: {
+    requirement_run_id?: string;
     template_id?: string;
     template_name?: string;
     mode: CollabMode;
@@ -141,6 +169,7 @@ export interface CollabRun {
 }
 
 export interface CollabRunDetail {
+  requirement_document?: string;
   run: CollabRun;
   review_items: CollabReviewItem[];
   meeting?: MeetingDetail;
@@ -201,6 +230,7 @@ export const collabService = {
   },
 
   async startQuickRun(input: {
+    understand_requirement?: boolean;
     mode?: CollabMode;
     final_author_slot_id?: string;
     topic_mode?: MeetingTopicMode;
@@ -218,6 +248,13 @@ export const collabService = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(input),
     });
+  },
+
+  requirementAction(rootId: string, runId: string, action: RequirementAction): Promise<CollabRunDetail> {
+    return protectedJSON<CollabRunDetail>(
+      appURL(`/api/collab/runs/${encodeURIComponent(runId)}/requirement?root=${encodeURIComponent(rootId)}`),
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action) },
+    );
   },
 
   meetingAction(rootId: string, runId: string, action: MeetingAction): Promise<CollabRunDetail> {

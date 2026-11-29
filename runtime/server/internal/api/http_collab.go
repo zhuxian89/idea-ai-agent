@@ -111,7 +111,8 @@ func (h *HTTPHandler) handleCollabRunCreate(w http.ResponseWriter, r *http.Reque
 	}
 	var req struct {
 		collab.StartMeetingInput
-		Mode string `json:"mode"`
+		Mode       string `json:"mode"`
+		Understand bool   `json:"understand_requirement"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 2<<20)).Decode(&req); err != nil {
 		respondError(w, http.StatusBadRequest, errInvalidRequest("invalid json body"))
@@ -122,13 +123,21 @@ func (h *HTTPHandler) handleCollabRunCreate(w http.ResponseWriter, r *http.Reque
 	}
 	var detail collab.RunDetail
 	var err error
-	switch req.Mode {
-	case collab.ModeGroup:
-		detail, err = svc.StartMeeting(r.Context(), req.StartMeetingInput)
-	case "", collab.ModeQuick:
-		detail, err = svc.StartQuickRun(r.Context(), req.StartQuickRunInput)
-	default:
-		err = errInvalidRequest("invalid collaboration mode")
+	if req.Understand {
+		mode := req.Mode
+		if mode == "" {
+			mode = collab.ModeQuick
+		}
+		detail, err = svc.StartRequirement(r.Context(), mode, req.StartMeetingInput)
+	} else {
+		switch req.Mode {
+		case collab.ModeGroup:
+			detail, err = svc.StartMeeting(r.Context(), req.StartMeetingInput)
+		case "", collab.ModeQuick:
+			detail, err = svc.StartQuickRun(r.Context(), req.StartQuickRunInput)
+		default:
+			err = errInvalidRequest("invalid collaboration mode")
+		}
 	}
 	if err != nil {
 		respondError(w, http.StatusBadRequest, err)
@@ -213,6 +222,25 @@ func (h *HTTPHandler) handleCollabRunDocGet(w http.ResponseWriter, r *http.Reque
 		"name":    docName,
 		"content": content,
 	})
+}
+
+func (h *HTTPHandler) handleCollabRequirement(w http.ResponseWriter, r *http.Request) {
+	svc, ok := h.collabService(w)
+	if !ok {
+		return
+	}
+	root := strings.TrimSpace(r.URL.Query().Get("root"))
+	var in collab.RequirementAction
+	if root == "" || json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20)).Decode(&in) != nil {
+		respondError(w, http.StatusBadRequest, errInvalidRequest("root and valid requirement action required"))
+		return
+	}
+	detail, err := svc.ActOnRequirement(r.Context(), root, chi.URLParam(r, "id"), in)
+	if err != nil {
+		respondError(w, http.StatusBadRequest, err)
+		return
+	}
+	respondJSON(w, http.StatusOK, detail)
 }
 
 func (h *HTTPHandler) handleCollabMeetingAction(w http.ResponseWriter, r *http.Request) {

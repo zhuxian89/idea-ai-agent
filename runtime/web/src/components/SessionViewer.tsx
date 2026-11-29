@@ -55,6 +55,7 @@ function SessionViewerInner({
   targetSeq = 0,
   targetSeqRequestKey = "",
   onFileClick,
+  fileReturnPosition,
   onRootClick,
   onAskUserAnswer,
   onEditUserMessage,
@@ -75,6 +76,12 @@ function SessionViewerInner({
   const onFileClickRef = useRef(onFileClick);
   const copyResetTimersRef = useRef<Record<string, number>>({});
   const sessionKey = session?.key || session?.session_key || null;
+  function openConversationFile(path: string) {
+    const conversation = rootId && sessionKey && scrollRef.current
+      ? { root: rootId, sessionKey, scrollTop: scrollRef.current.scrollTop }
+      : undefined;
+    onFileClickRef.current?.({ path, conversation });
+  }
   const exchanges = Array.isArray(session?.exchanges) ? session.exchanges : [];
   const isAwaiting = !!(session as any)?.pending;
   const { timeline, isStreaming, streamVersion, streamStatusText, lastEventAt } = useSessionStream(
@@ -198,11 +205,17 @@ function SessionViewerInner({
       readingActivityRef.current = false;
       shouldStickToBottomRef.current = true;
     }
-    if (shouldStickToBottomRef.current) {
+    const position = fileReturnPosition?.current;
+    if (position && position.root === rootId && position.sessionKey === sessionKey && timeline.length && !loading) {
+      fileReturnPosition.current = null;
+      container.scrollTop = position.scrollTop;
+      shouldStickToBottomRef.current = distanceFromSessionBottom(container) <= NEAR_BOTTOM_DISTANCE;
+      readingActivityRef.current = !shouldStickToBottomRef.current;
+    } else if (shouldStickToBottomRef.current) {
       stickSessionToBottom("auto");
     }
     setShowJumpToLatest(distanceFromSessionBottom(container) > NEAR_BOTTOM_DISTANCE);
-  }, [sessionKey, timeline, isStreaming, streamVersion, slashCommandResult]);
+  }, [sessionKey, timeline, isStreaming, streamVersion, slashCommandResult, fileReturnPosition, rootId, loading]);
 
   useEffect(() => {
     const container = scrollRef.current;
@@ -518,7 +531,7 @@ function SessionViewerInner({
     if (item.type === "turn_diff") {
       return (
         <div key={timelineItemKey} style={{ marginTop: spacing, width: "100%", minWidth: 0 }}>
-          <TurnDiffSummary update={item.turnDiff} rootId={rootId} sessionKey={sessionKey} />
+          <TurnDiffSummary update={item.turnDiff} rootId={rootId} sessionKey={sessionKey} onOpenFile={onFileClick ? openConversationFile : undefined} />
         </div>
       );
     }
@@ -636,7 +649,7 @@ function SessionViewerInner({
                         key={attachment.path}
                         type="button"
                         onClick={() =>
-                          onFileClickRef.current?.({ path: attachment.path })
+                          openConversationFile(attachment.path)
                         }
                         style={{
                           border: "none",
@@ -892,7 +905,7 @@ function SessionViewerInner({
               <MarkdownViewer
                 content={item.content || ""}
                 root={rootId || undefined}
-                onFileClick={(path) => onFileClickRef.current?.({ path })}
+                onFileClick={openConversationFile}
               />
             </div>
             {!hideAssistantMeta && (
@@ -1209,7 +1222,7 @@ function SessionViewerInner({
             <MarkdownViewer
               content={content}
               root={rootId || undefined}
-              onFileClick={(path) => onFileClickRef.current?.({ path })}
+              onFileClick={openConversationFile}
             />
           </div>
         ) : null}

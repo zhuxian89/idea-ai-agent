@@ -27,6 +27,7 @@ type StageSessionRequest struct {
 }
 
 type StageTurnRequest struct {
+	FastService    string
 	RootID         string
 	SessionKey     string
 	Agent          string
@@ -77,6 +78,7 @@ type TemplateWithAvailability struct {
 }
 
 type StartQuickRunInput struct {
+	requirement  *Run
 	RootID       string       `json:"root_id"`
 	Title        string       `json:"title,omitempty"`
 	TaskPrompt   string       `json:"task_prompt"`
@@ -114,6 +116,8 @@ type Service struct {
 	mu      sync.Mutex
 	nextSeq uint64
 	workers map[string]*activeWorker
+
+	requirementMu sync.Mutex
 
 	meetingMu   sync.Mutex
 	meetings    map[string]*meetingWorker
@@ -247,11 +251,22 @@ func (s *Service) GetRunDetail(ctx context.Context, rootID, runID string) (RunDe
 			s.includeMeetingLive(run, &meeting.Rounds[len(meeting.Rounds)-1])
 		}
 	}
+	var document string
+	if run.Mode == ModeRequirement {
+		state := run.Steps[0].Requirement
+		if state.Version > 0 {
+			document, err = readRequirementDoc(rootPath, run.ID, state.Version)
+			if err != nil {
+				return RunDetail{}, err
+			}
+		}
+	}
 	return RunDetail{
-		Meeting:     meeting,
-		Run:         run,
-		ReviewItems: items,
-		Docs:        docs,
+		RequirementDocument: document,
+		Meeting:             meeting,
+		Run:                 run,
+		ReviewItems:         items,
+		Docs:                docs,
 	}, nil
 }
 
@@ -337,38 +352,41 @@ func (s *Service) createQuickRun(ctx context.Context, in StartQuickRunInput, run
 
 	steps := []StepCard{
 		{
-			Key:     StepImpl,
-			Title:   "主模型实现",
-			Role:    RolePrimary,
-			SlotID:  primary.SlotID,
-			Agent:   primary.Agent,
-			Model:   primary.Model,
-			Effort:  primary.Effort,
-			DocPath: DocRelPath(runID, (Run{Round: 1}).doc(DocImpl)),
-			Status:  StepStatusPending,
+			Key:         StepImpl,
+			Title:       "主模型实现",
+			Role:        RolePrimary,
+			SlotID:      primary.SlotID,
+			Agent:       primary.Agent,
+			Model:       primary.Model,
+			Effort:      primary.Effort,
+			FastService: primary.FastService,
+			DocPath:     DocRelPath(runID, (Run{Round: 1}).doc(DocImpl)),
+			Status:      StepStatusPending,
 		},
 		{
-			Key:      StepReview,
-			Title:    "只读审核",
-			Role:     RoleReviewer,
-			SlotID:   reviewer.SlotID,
-			Agent:    reviewer.Agent,
-			Model:    reviewer.Model,
-			Effort:   reviewer.Effort,
-			ReadOnly: true,
-			DocPath:  DocRelPath(runID, (Run{Round: 1}).doc(DocReview)),
-			Status:   StepStatusPending,
+			Key:         StepReview,
+			Title:       "只读审核",
+			Role:        RoleReviewer,
+			SlotID:      reviewer.SlotID,
+			Agent:       reviewer.Agent,
+			Model:       reviewer.Model,
+			Effort:      reviewer.Effort,
+			FastService: reviewer.FastService,
+			ReadOnly:    true,
+			DocPath:     DocRelPath(runID, (Run{Round: 1}).doc(DocReview)),
+			Status:      StepStatusPending,
 		},
 		{
-			Key:     StepResponse,
-			Title:   "主模型逐条回应",
-			Role:    RolePrimary,
-			SlotID:  primary.SlotID,
-			Agent:   primary.Agent,
-			Model:   primary.Model,
-			Effort:  primary.Effort,
-			DocPath: DocRelPath(runID, (Run{Round: 1}).doc(DocResponse)),
-			Status:  StepStatusPending,
+			Key:         StepResponse,
+			Title:       "主模型逐条回应",
+			Role:        RolePrimary,
+			SlotID:      primary.SlotID,
+			Agent:       primary.Agent,
+			Model:       primary.Model,
+			Effort:      primary.Effort,
+			FastService: primary.FastService,
+			DocPath:     DocRelPath(runID, (Run{Round: 1}).doc(DocResponse)),
+			Status:      StepStatusPending,
 		},
 		{
 			Key:     StepDecisions,
@@ -378,15 +396,16 @@ func (s *Service) createQuickRun(ctx context.Context, in StartQuickRunInput, run
 			Status:  StepStatusPending,
 		},
 		{
-			Key:     StepFixTest,
-			Title:   "最终修改与测试",
-			Role:    RolePrimary,
-			SlotID:  primary.SlotID,
-			Agent:   primary.Agent,
-			Model:   primary.Model,
-			Effort:  primary.Effort,
-			DocPath: DocRelPath(runID, (Run{Round: 1}).doc(DocReport)),
-			Status:  StepStatusPending,
+			Key:         StepFixTest,
+			Title:       "最终修改与测试",
+			Role:        RolePrimary,
+			SlotID:      primary.SlotID,
+			Agent:       primary.Agent,
+			Model:       primary.Model,
+			Effort:      primary.Effort,
+			FastService: primary.FastService,
+			DocPath:     DocRelPath(runID, (Run{Round: 1}).doc(DocReport)),
+			Status:      StepStatusPending,
 		},
 	}
 
@@ -408,7 +427,19 @@ func (s *Service) createQuickRun(ctx context.Context, in StartQuickRunInput, run
 		Steps:        steps,
 	}
 	var created Run
-	if meeting == nil {
+	if in.requirement != nil {
+		root, rootErr := s.runner.RootPath(rootID)
+		if rootErr != nil {
+			return RunDetail{}, rootErr
+		}
+		if _, err = WriteRunDoc(root, run.ID, taskFile, implementationInstructions(run)); err != nil {
+			return RunDetail{}, err
+		}
+		created, err = store.createWithHandoff(ctx, run, nil, in.requirement)
+		if err != nil {
+			return RunDetail{}, errors.Join(err, RemoveRunDir(root, run.ID))
+		}
+	} else if meeting == nil {
 		created, err = store.CreateRun(ctx, run)
 	} else {
 		created, err = store.createMeetingQuickRun(ctx, run, *meeting)
@@ -551,6 +582,9 @@ func (s *Service) PauseRun(ctx context.Context, rootID, runID string) (RunDetail
 	if run.Mode == ModeGroup {
 		return s.pauseMeeting(ctx, rootID, runID)
 	}
+	if run.Mode == ModeRequirement {
+		return RunDetail{}, errors.New("请在需求理解对话中停止当前回复")
+	}
 	runKey := workerKey(rootID, runID)
 	s.mu.Lock()
 	w := s.workers[runKey]
@@ -667,6 +701,9 @@ func (s *Service) DeleteRun(ctx context.Context, rootID, runID string) error {
 	}
 	if run.Mode == ModeGroup {
 		return s.deleteMeeting(ctx, rootID, runID)
+	}
+	if run.Mode == ModeRequirement {
+		return s.deleteRequirement(ctx, store, run)
 	}
 	runKey := workerKey(rootID, runID)
 	s.mu.Lock()
@@ -999,6 +1036,12 @@ func (s *Service) executeQuickRun(ctx context.Context, rootID, runID string, wor
 				return
 			}
 
+			if parseResponseControl(res.Blocks) == nil {
+				// No structured reply at all: do not invent a dispute for every item.
+				s.failCurrentStep(context.Background(), store, rootID, &run, step,
+					fmt.Errorf("主模型的回应没有可解析的结构化内容，未生成回应文档。它的回复：%s", replyExcerpt(res.VisibleText)))
+				return
+			}
 			reconciled, respSummary, stillMissing := ReconcilePrimaryResponses(items, res.Blocks)
 			afterRespDisk, _ := ReadRunDoc(rootPath, run.ID, run.doc(DocResponse))
 			mergedRespDoc := buildResponseDocContent(prevRespDisk, afterRespDisk, res.deliverable(), hasPartialResponses, reconciled, len(stillMissing) == 0)

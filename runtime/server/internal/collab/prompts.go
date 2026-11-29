@@ -171,11 +171,9 @@ func parseReviewControl(blocks []ControlBlock) (reviewControlPayload, error) {
 // 1. If the control block is missing or unparseable, ALL items become disputed (ParseFallback=true), never accepted.
 // 2. If any review item is missing from a parsed response list, returns missingIDs so the step stays incomplete.
 // 3. Any status other than "accepted"/"disputed", or an "accepted" with empty fix explanation, becomes "disputed" (ParseFallback=true).
-func ReconcilePrimaryResponses(items []ReviewItem, blocks []ControlBlock) (updated []ReviewItem, summary string, missingIDs []string) {
-	out := make([]ReviewItem, len(items))
-	copy(out, items)
-
-	var parsed *responseControlPayload
+// parseResponseControl returns the last well-formed response block, or nil when
+// the reply carries none.
+func parseResponseControl(blocks []ControlBlock) *responseControlPayload {
 	for i := len(blocks) - 1; i >= 0; i-- {
 		b := blocks[i]
 		if b.Err != nil || len(b.Payload) == 0 {
@@ -186,10 +184,17 @@ func ReconcilePrimaryResponses(items []ReviewItem, blocks []ControlBlock) (updat
 			continue
 		}
 		if strings.EqualFold(strings.TrimSpace(candidate.Kind), "response") {
-			parsed = &candidate
-			break
+			return &candidate
 		}
 	}
+	return nil
+}
+
+func ReconcilePrimaryResponses(items []ReviewItem, blocks []ControlBlock) (updated []ReviewItem, summary string, missingIDs []string) {
+	out := make([]ReviewItem, len(items))
+	copy(out, items)
+
+	parsed := parseResponseControl(blocks)
 
 	if parsed == nil {
 		for i := range out {

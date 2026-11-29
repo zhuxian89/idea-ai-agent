@@ -1,3 +1,5 @@
+export type FileConversationOrigin = { root: string; sessionKey: string; scrollTop: number };
+
 export type ViewerSelection = {
   filePath: string;
   text?: string;

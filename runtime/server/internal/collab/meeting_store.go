@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"time"
 )
 
@@ -152,17 +153,50 @@ func (s *Store) readMeeting(ctx context.Context, runID string) (*MeetingDetail, 
 }
 
 func (s *Store) createMeeting(ctx context.Context, run Run, round MeetingRound) (Run, error) {
+	return s.createWithHandoff(ctx, run, &round, nil)
+}
+
+func (s *Store) createWithHandoff(ctx context.Context, run Run, round *MeetingRound, source *Run) (Run, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Run{}, err
 	}
 	defer tx.Rollback()
+	if source != nil {
+		run.Snapshot.RequirementRunID = source.ID
+	}
 	created, err := s.createRun(ctx, tx, run)
 	if err != nil {
 		return Run{}, err
 	}
-	if err := writeMeetingRound(ctx, tx, round); err != nil {
-		return Run{}, err
+	if round != nil {
+		if err := writeMeetingRound(ctx, tx, *round); err != nil {
+			return Run{}, err
+		}
+	}
+	if source != nil {
+		step := &source.Steps[0]
+		step.Requirement.HandedRunID, step.Requirement.HandedMode = created.ID, created.Mode
+		step.Status = StepStatusDone
+		oldUpdated := source.UpdatedAt
+		source.Status, source.UpdatedAt = RunStatusCompleted, created.CreatedAt
+		source.CompletedAt = source.UpdatedAt.Format(time.RFC3339Nano)
+		steps, err := json.Marshal(source.Steps)
+		if err != nil {
+			return Run{}, err
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE collab_runs SET status=?,step_status_json=?,updated_at=?,completed_at=? WHERE id=? AND status=? AND updated_at=?`,
+			source.Status, string(steps), source.CompletedAt, source.CompletedAt, source.ID, RunStatusWaitingUser, oldUpdated.UTC().Format(time.RFC3339Nano))
+		if err != nil {
+			return Run{}, err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return Run{}, err
+		}
+		if n != 1 {
+			return Run{}, errors.New("需求状态已改变，请刷新后再交接")
+		}
 	}
 	return created, tx.Commit()
 }

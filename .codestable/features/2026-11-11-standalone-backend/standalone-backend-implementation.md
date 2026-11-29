@@ -1,3 +1,25 @@
+## 0.1.73 正式发布
+
+发布基线为正式版 0.1.72。本次含 Windows 在线入口修改，先推发布分支，再由正式流水线完成隔离安装和公开验证。
+
+## 需求理解与文件交接（2026-11-29）
+
+快速模式默认跳过「先做需求理解」，开大会默认启用。启用后先进行只读对话，可用输入框原有的附件、模型和思考强度设置。作者点击「确认需求」生成 `.mindfs/requirements/<需求编号>/需求确认文档-vN.md`，可直接编辑。补充对话后须重新整理，旧版保留手工修改。需求对话的模型设置与目标模板分别保存。
+
+点击「确认并开始」后，后台从磁盘读取作者确认的版本，将正文和来源路径写进目标运行的 `00-任务说明.md`（快速模式）或 `00-会议议题.md`（开大会），然后启动原流程。目标运行与需求的交接记录在同一数据库事务中创建，重复确认返回同一运行。切换交接目标时使用所选模式的模板或默认成员。
+
+- 后端在临时项目与隔离配置下通过 `go test -race -count=1 ./server/internal/collab ./server/internal/api ./server/internal/kanban`。接收方测试按首轮提示中的路径打开入口文件，核对手改正文（含 Markdown 缩进）、附件路径和来源版本，并检查目标成员配置、过期稿拦截、并发确认和失败重试。
+- 两条跨模式用例通过 HTTP、原生 Codex 进程协议和脚本化 Agent，分别验证改交快速模式、改交开大会。用例在需求对话中切换模型，再核对目标运行的模型和磁盘文档。此项使用模拟 CLI，线上模型回答质量和手机真机体验待验。
+- TypeScript 检查、Vite 生产构建、7 项协作回归及 16 项共享输入框和模型选择回归通过。浏览器在手机会议和桌面快速模式中分别验证默认勾选、自由输入、文档过期、重新整理、手动修改及交接。复测发现原协作删除提示遗漏运行目录，已恢复并通过原用例。
+### 0.1.72-local.1 本机测试部署
+
+本机独立后台从 0.1.72 升至 0.1.72-local.1。文件查看器顶部新增「返回对话」，从会话打开文件时记录来源项目、会话及滚动位置，文件内继续打开链接时沿用同一来源。从项目文件列表直接打开时保留原导航。
+
+- 打包前通过看板旧库迁移和迁移竞态测试。macOS arm64 工作区测试包通过 6 个附件的校验、隔离安装和 37 项前端回归。原正式版 0.1.72 安装包已校验并保留作回滚源。
+- 实际网关 `127.0.0.1:7441` 的版本、可执行文件及 305 个 HTTP 网页资源均与测试包一致，10 个既有项目可访问，Relay 已绑定并连接。[本机回执](../../../build/reports/standalone-0.1.72-local.1-live-upgrade/result.txt)
+- 桌面 Chrome 和 WebKit 手机视口在已部署服务中打开原会话的 HTML 原型链接，切到预览后点「返回对话」。原会话和滚动位置均已恢复。直接打开文件地址保持项目导航。[浏览器验证](../../../build/reports/standalone-0.1.72-local.1-live-upgrade/live-return.log)
+- 已安装的可执行文件在独立临时项目运行，模拟原生 Agent 从两种目标的首轮提示中取得文件路径并实际打开，读到手工确认正文与附件路径。目标模型配置一致。[文件交接验证](../../../build/reports/standalone-0.1.72-local.1-live-upgrade/installed-handoff.log)
+
 ## Git 变更移除增删行数（2026-11-29）
 
 独立后台 0.1.71 的 `gitview.statusItems` 对未跟踪文件调用 `os.ReadFile` 统计换行。刷新状态时，大备份按文件大小分配 Go 堆内存。Git 工作区状态现在只取文件路径、状态、暂存标记和目录标记。工作区、提交历史和提交间差异均已删除专门统计行数的 Git 命令，网页变更列表、历史文件列表和差异页移除了增删行数。打开工作区差异时直接请求当前内容，提交差异仍按提交哈希缓存。
@@ -979,3 +1001,87 @@ IDEA_COLLAB_DIST="$review_dist" node --test tests/collab-meeting.test.mjs tests/
 ## 多 Agent 文件查看器本机部署（2026-11-29）
 
 本机独立后台由 `0.1.69-local.11` 升到 `0.1.70-local.1`。打包前通过 kanban 全量和旧库迁移竞态测试。最终 macOS arm64 包通过 6 个附件静态检查、隔离安装及快速模式和会议回归。原地址 127.0.0.1:7441 提供的 305 个网页资源已逐个比对，10 个项目可读，Relay 绑定和连接正常。Chrome 使用运行中后台实际提供的网页和文件接口，在隔离阶段会话中打开项目发布说明，返回后原草稿保留。[部署回执](../../../build/reports/standalone-0.1.70-local.1-live-upgrade/result.txt)
+
+
+## 同一协作任务在侧栏保留一行（2026-11-29）
+
+按需求和目标运行的交接 ID 合并。新目标创建时携带来源 ID，历史任务从已存的需求记录读取交接关系。过滤、计数、选中及回看都使用同一任务行。实包浏览器回归 7 项通过，覆盖手机会议、桌面快速模式和同名独立任务。kanban 全量与旧库迁移竞态测试、协作模块测试、macOS arm64 静态门禁和隔离安装通过。
+
+本机已安装 `0.1.72-local.2`，305 个 HTTP 资源与包一致，10 个项目可读，Relay 已连接。Chrome 桌面和 WebKit 手机视口验证项目的 4 条阶段记录合为 3 个任务，并核对确认稿、原对话及返回会议。已装程序在隔离项目用模拟 Agent 验证两个目标实际读到确认稿和附件。[回执](../../../build/reports/standalone-0.1.72-local.2-live-upgrade/result.txt) · [侧栏验证](../../../build/reports/standalone-0.1.72-local.2-live-upgrade/live-row.log)
+
+## Windows x64 客户端第二轮最终交付
+
+`windows-client-v0.1.0` 已公开为试用版，公开附件为 EXE 安装器。Windows Server 2022 运行器安装最终 EXE，从装出的客户端读取两份内嵌脚本并与源码逐字节比较。Windows PowerShell 5.1.20348.5773 通过两组重定向回归，随后从 GitHub 下载并安装后台 0.1.72，核对安装记录、版本和登录任务注册。Windows 10、11 交互式桌面与实际登录自启待作者验收。Mac DMG 和 Windows EXE 的匿名下载均与各自本地成品逐字节一致。[Windows 试用版](https://github.com/zhuxian89/idea-ai-agent/releases/tag/windows-client-v0.1.0) · [Windows 5.1 验证](https://github.com/zhuxian89/idea-ai-agent/actions/runs/46262297176) · [公开下载回执](../../../build/reports/desktop-clients-mac014-win010/public-downloads.json)
+
+R9 的 `LocalBackend.Install()` 在工作目录创建成功后才进入安装状态。复验取消路径时，macOS 的 .NET 9 在整个目录消失时抛出 `FileNotFoundException`，原处理把它当作注册已取得标记，错误日志为空。现按目录是否还在区分这两种情况，并保留 `DirectoryNotFoundException` 的原始消息。只有成功重命名取消标记才会终止下载。[源码](../../../windows/LocalAIAgentClient/LocalBackend.cs) · [修正前失败断言](../../../build/windows-client/round2-missing-dir-before.log)
+
+- R9 在 macOS 用 WPF 调度器和定时器替身运行 `dotnet run --project build/windows-client/round2-retry -- "$(mktemp -d)"`，15 项断言通过。同一实例连续两次报告目录创建错误，失败后均可取消。将占位文件换成目录后，重试执行到启动 Windows PowerShell 并清理临时文件。另覆盖下载和注册的标记归属，以及目录消失时原样保留系统错误。[用例](../../../build/windows-client/round2-retry/Program.cs) · [结果](../../../build/windows-client/round2-final-retry.log)
+- `dotnet run --project windows/tests --no-restore` 通过 78 项断言。macOS 下的共享契约与连接 XCTest 通过 12 项，网页测试通过 9 项，TypeScript 类型检查与 Go 网页资源路由测试通过。使用 macOS PowerShell 7.5.4 和 shell 运行两份安装回归，10 项通过。[C#](../../../build/windows-client/round2-final-contracts.log) · [XCTest](../../../build/windows-client/round2-final-mac.log) · [网页](../../../build/windows-client/round2-final-web.log) · [资源路由](../../../build/windows-client/round2-final-assets.log) · [安装](../../../build/windows-client/round2-final-install-tests.log)
+- `python3 scripts/windows-client/package.py` 在隔离目录通过 kanban 全包测试和 race 旧库迁移测试，再构建 net48 x64 Release，0 警告、0 错误。两份成品均通过 `shasum -a 256 -c *.sha256`。新旧 ZIP 之间只有客户端 EXE 发生变化。[打包日志](../../../build/windows-client/round2-final-package.log)
+- 隔离 Wine 使用测试用的 .NET Framework 和 WebView2 版本注册表值。`final-verify-install.py` 验证新装、从首轮试用包覆盖升级及两次卸载。两次装出的 5 个文件均与新 ZIP 逐字节一致，内嵌两份安装脚本和桌面桥接与源码一致。开始菜单、卸载项及 HKCU 协议均在卸载后清除。[安装与卸载记录](../../../build/windows-client/round2-final-verify-install.log)
+
+| 本地未签名试用包 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| [Windows x64 安装器](../../../build/windows-client/dist/LocalAIAgentClient-0.1.0-windows-x64-setup.exe) | 3,186,894 | `794f16e4db83d2f1036d59b977e664f42a185c58debaaf449b7ed86fb3b6f5c9` |
+| [Windows x64 便携 ZIP](../../../build/windows-client/dist/LocalAIAgentClient-0.1.0-windows-x64-portable.zip) | 330,597 | `db0e0f49b1f5c1aceb7f8be0f8abb60da2dc626eddb54c25828956193a275d54` |
+
+作者使用本轮两份试用包在 Windows 10、11 x64 上验收原窗口重试和关闭、WebView2 快捷键与附件、DPAPI 恢复，以及真实 PowerShell 5.1 下载、注册和登录自启。[桌面验收步骤](../../../windows/README.md#Windows-桌面验收)
+
+## Windows x64 客户端第二轮回应
+
+- R9。旧实现先设置 `LocalBackend.stage` 再创建目录。用普通文件占住临时根路径后，旧实现抛出目录错误，但 `Installing` 仍为真。现改为先创建目录，再设置安装状态。若取消时遇到 `DirectoryNotFoundException`，会记录原始错误并保留安装进程的退出结果。
+- 在 macOS 的 .NET 9 测试进程中编入实际 `LocalBackend.cs`，以测试替身提供 WPF 调度器与定时器。对同一实例连续触发两次目录创建失败，均得到含路径的原始异常，可取消、可重试。恢复目录后，同一实例完成脚本提取，执行到启动 Windows PowerShell，并在本机缺少该程序时正常清理。分别设置等待下载、已进入注册、工作目录缺失三种状态，取消操作均正常返回，下载与注册标记的归属正确。[修复前后回归日志](../../../build/windows-client/round2-install-retry.log)
+- `dotnet run --project windows/tests --no-restore` 通过 78 项断言。`dotnet build windows/LocalAIAgentClient --no-restore -c Release -warnaserror` 通过，0 警告、0 错误。已回读首轮两个产物的 SHA-256，现有便携包内的 EXE 与 R9 构建不同。R9 待重新打包。原窗口重试、关闭和真实下载已列入 Windows 10、11 验收。[Windows 桌面验收](../../../windows/README.md#Windows-桌面验收)
+
+## Windows x64 客户端首轮最终交付
+
+- 按 R3 裁决改动 `BrowserPage.cs` 和 `ShellWindow.cs`。锁定的 WebView2 WPF SDK 收到控制器的 `AcceleratorKeyPressed` 后向控件派发 `OnPreviewKeyDown`。工作台在这个入口处理匹配的命令，未匹配的键继续交给 SDK。窗口仅接收原生控件快捷键，命令在回调结束后执行。
+- 本轮复跑 78 项 C# 断言、12 项 macOS XCTest、9 项网页回归、10 项安装回归及后台资源路由，均通过。安装回归使用 macOS PowerShell 7.5.4。真机脚本增加了在网页输入框用 F11 进入和退出全屏的断言。[C# 测试](../../../build/windows-client/final-contracts.log) · [macOS 测试](../../../build/windows-client/final-mac-tests.log) · [网页回归](../../../build/windows-client/final-web-tests.log) · [安装回归](../../../build/windows-client/final-install-tests.log)
+- 打包前在临时数据目录运行 kanban 全包与 race 旧库迁移回归，均通过。最终 net48 x64 Release 构建为 0 警告、0 错误，网页类型检查通过。隔离 Wine 注册表写入依赖检测用的版本号后，分别执行最终包新装、卸载、审核前版本安装、覆盖升级和卸载。两次核验均确认安装器装出的五个有效载荷与便携 ZIP 和构建目录逐字节一致，程序、安装器及 Loader 为 x64，程序内嵌脚本、桥接、图标及版本正确。快捷方式、卸载项和 HKCU 协议注册在卸载后清除。[构建与迁移](../../../build/windows-client/final-package.log) · [装出内容与卸载记录](../../../build/windows-client/final-verify-install.log)
+
+| 本地未签名试用包 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| [LocalAIAgentClient-0.1.0-windows-x64-setup.exe](../../../build/windows-client/round1-dist/LocalAIAgentClient-0.1.0-windows-x64-setup.exe) | 3,186,940 | `d2ced41fa0c7b8e61afab0fef1cad5dd6457b08e6a94521e5ae79c8f02a088d6` |
+| [LocalAIAgentClient-0.1.0-windows-x64-portable.zip](../../../build/windows-client/round1-dist/LocalAIAgentClient-0.1.0-windows-x64-portable.zip) | 330,558 | `c0d37e20b2d4cf2170ef341ea0db4b4400827c4e38d08c5dd35bf1becc6889c6` |
+
+作者在 Windows 10、11 x64 桌面验收真实 WebView2 快捷键、附件保存、DPAPI 恢复与备份、安装和登录自启。真机脚本已通过语法检查。固定在线入口推送 `main` 前须在分支通过 PowerShell 5.1 验证，下次发布 Windows 或通用插件须从最终 ZIP 验证内嵌安装器。[桌面验收步骤](../../../windows/README.md#Windows-桌面验收)
+
+## Windows x64 客户端首轮回应
+
+- **源码。** 无效或写入中的描述文件继续按安装位置探测，窗口操作显示原始错误，损坏的 Relay 账号允许重新登录并在首次成功保存时原子备份原文件。客户端数据和后台安装前缀可分别隔离。WebView2 的附件中断和 HTTP 401 按当前导航处理，保留已打开的工作台。
+- **本轮本地验证。** net48 x64 Release 跨编译 0 警告、0 错误。C# 在 .NET 9 执行 78 项断言，含临时目录探测、两种下载事件次序、HTTP 错误和单次续签。测试发现框架 JSON 解析器接受缺末尾大括号的描述文件，补齐检查后该样本通过。8 行共享导航样本由 C# 和 Swift 读取。macOS 的 DesktopContractTests 与 ConnectionTests 共 12 项通过。首次运行 XCTest 时沙箱阻止连接 testmanagerd，在可连接测试服务的环境复跑通过。[Release 构建](../../../build/windows-client/round1-build.log) · [C# 断言](../../../build/windows-client/round1-contracts.log) · [macOS XCTest](../../../build/windows-client/round1-mac.log)
+- **Windows 待验。** 作者在 Windows 10、11 用修订版验证页面焦点快捷键、两种会话状态下的附件保存和草稿、失败后重新登录及旧文件备份。新增 `scripts/windows-client/verify-local-session.py` 在真实客户端内检查连续 401 的请求次数和窗口错误提示，本轮已检查 Python 语法，原生执行待验。[隔离配置与验收步骤](../../../windows/README.md#Windows-桌面验收)
+- **包与发布。** 下节文件大小、校验值和 Wine 安装结果属于首次实现。本轮修订版需重新执行打包前的 kanban 与 race 迁移测试、生成两份试用包并核验最终内容。固定在线脚本推送 `main` 前须在分支通过真实 PowerShell 5.1 验证。下次发布含 Windows 安装器的插件时，须对最终平台包、通用包执行 `verify-windows-plugin-installer.ps1`，因为 Gradle 将下载器嵌入 JAR 的 `installers/install.ps1`。
+
+## Windows x64 客户端 0.1.0
+
+首版实现 C# / .NET Framework 4.8 / WPF 客户端，在系统 Evergreen WebView2 中打开本机或远程工作台。已生成本地未签名试用包，SmartScreen 可能提示。Windows 10、11 的真实桌面和 Windows PowerShell 5.1 验收由作者执行。源码与安装脚本改动保存在本地，试用包未公开发布。
+
+| 最终文件 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| LocalAIAgentClient-0.1.0-windows-x64-portable.zip | 327,416 | `d9367c5445004434aa617d4fb55dbc60f677f134e439ab8c2d1083198632b9ec` |
+| LocalAIAgentClient-0.1.0-windows-x64-setup.exe | 3,183,692 | `1c6a3b68656c90a727b4508df399dbb9ed603a08e56c0903a944c2c2ab7bd60f` |
+
+两份产物及各自的 `.sha256` 在 `build/windows-client/dist/`。首版版本号为 0.1.0，WebView2 版本门槛按选用的 SDK 配套设置为 141.0.3537.50，最低可运行系统构建号和运行时实测版本待桌面验收记录。
+
+### 实现与实际文件
+
+- `windows/LocalAIAgentClient/LocalBackend.cs`、`ShellSessions.cs` 和 `Routes.cs` 负责本机发现、安装、启动、回环地址和令牌校验、重读描述及单次续签。壳内嵌仓库的官方安装入口与配套下载器，用 Windows PowerShell 显式传入 `-DeferStart`。`scripts/install.ps1` 和 `scripts/standalone/download.ps1` 支持注册前回调，取消和进入包内安装竞争同一个文件的原子重命名。
+- `RelayAccounts.cs` 与 `ShellSessions.cs` 实现共享 Environment、本机 Profile、私密账号选择页、账号与节点归属核验、每节点独立 Profile、DPAPI 凭据及同账号续期。当前窗口保留打开过的节点 WebView 到关窗，因此重新选择关闭过的节点可以回到原文档及其草稿。
+- `ShellWindow.cs`、`BrowserPage.cs`、`DesktopBridge.js` 与 `DesktopApp.cs` 实现单行标题栏、节点溢出、选中状态、键盘菜单、弹窗、按下载任务暂存、系统保存框、深链及五项桌面桥接。壳限定桥接来源，后台文档只可查询应用信息和更新主题。
+- `runtime/web/src/services/runtime.ts`、`app/relayContext.ts`、`components/fileTree/FileTreeSettingsMenu.tsx`、`components/useFileTreePWAAndTips.ts` 中四处桌面判定接入 Windows，普通浏览器保留原行为。网页适配随配套后台发布。
+- `scripts/windows-client/client.iss` 和 `package.py` 生成当前用户安装器及便携 ZIP。两者只携带客户端、配置及 WebView2 所需文件。图标和安装脚本嵌入客户端 exe。
+- `tests/desktop-client/contract.json`、`windows/tests/`、`macos/LocalAIAgentMacTests/DesktopContractTests.swift` 及 `macos/project.yml` 构成两端共享的行为样本和测试入口。Windows 运行方法与手工桌面验收见 `windows/README.md`，Profile 实测脚本是 `scripts/windows-client/verify-webview.ps1`。
+
+### 本地自测
+
+| 范围 | 实际结果 |
+| --- | --- |
+| WPF Release 构建 | .NET SDK 跨编译 net48 x64，0 警告、0 错误。安装器、客户端及 Loader 均读出 x64 PE32+。 |
+| 连接和深链 | C# 共享源码在 .NET 9 测试进程执行 41 项断言通过。macOS XCTest 执行共享样本和连接测试共 11 项通过。修正了 C# 把 mailto 收件人误判为 URL 凭据的问题。 |
+| 网页和资源 | TypeScript 类型检查通过。Chromium 及远程入口测试共 9 项通过，含 Windows 桥接的来源、子框架、回复归属及附件导航。Go 的 HTTP 资源路由测试通过，覆盖三种模式、四种版本与本地/转发请求。 |
+| 安装和恢复 | 在 macOS 的 PowerShell 7.5.4 和 shell 运行两份安装回归，共 10 项通过，含逐跳重定向、校验失败、阶段交接、取消后重试和延迟启动。测试使用隔离目录及测试包。 |
+| 旧库迁移 | 打包前运行 kanban 全包测试及 race 下的 TestTaskStoreSnapshotMigration，两项通过。 |
+| 最终包 | 在隔离 Wine 注册表设置依赖检测用的版本值，再执行新装、覆盖及卸载。装出内容与 ZIP 的 5 个有效载荷文件逐字节相同，HKCU 协议与开始菜单快捷方式随卸载清除。核对附件 SHA-256、程序集 0.1.0、9 个内嵌图标尺寸，以及内嵌脚本和桥接与源码逐字节一致。 |
+
+证据在 `build/windows-client/` 下的 `package.log`、`contracts.log`、`mac-tests.log`、`typecheck.log`、`web-tests.log`、`asset-routing.log`、`install-tests.log` 和 `final-package-verification.log`。Windows 实测脚本已做语法解析，实际 WebView2、PowerShell 5.1、登录自启、双账号十节点及系统桌面交互按作者安排验收。

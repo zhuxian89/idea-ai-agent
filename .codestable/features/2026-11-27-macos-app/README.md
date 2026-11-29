@@ -6,13 +6,16 @@
 | --- | --- |
 | 源码 | 单行原生标题栏仅在远程模式挂载节点标签。每个账号下的每个节点保留独立页面和 WebKit 数据，登录支持 30 天续期 |
 | 自动化验证 | macOS 34 项通过。已在隔离 Relay 的两个账号和 10 台节点上验证切换、草稿、登录重启及窄窗口。切回本机后，右侧标题栏区域与首次进入本机时逐像素一致。kanban 全量和旧库迁移竞态检查通过 |
-| 本地包 | `0.1.4`（build `5`），Apple Silicon，最低 macOS 13。安装包 `build/macos/LocalAIAgentMac-0.1.4-arm64.zip`，SHA-256 `9b162c9c5e2a6f6ddd9ccc42787af5580afab47c1528d106049f39a192cb6405` |
+| 本地安装包 | `0.1.4`（build `5`），Apple Silicon，最低 macOS 13。[DMG 安装包](../../../build/macos/LocalAIAgentMac-0.1.4-arm64.dmg) · [SHA-256](../../../build/macos/LocalAIAgentMac-0.1.4-arm64.dmg.sha256) |
+| 公开试用版 | GitHub 标签 `macos-client-v0.1.4`。匿名下载的 DMG 与本地成品逐字节一致，并通过磁盘映像校验。[下载 DMG](https://github.com/zhuxian89/idea-ai-agent/releases/download/macos-client-v0.1.4/LocalAIAgentMac-0.1.4-arm64.dmg) |
 | 本机安装 | 0.1.4 已装至 `/Applications/LocalAIAgentMac.app`，签名和 ZIP 内全部 6 个文件核验通过。升级时保留了运行中的 0.1.3，退出后重新打开将运行新版 |
 | 网页部署 | 平台标识适配随下一次后台发版生效 |
 
-动工前 1–2 天的桌面 PWA 试用尚无验收记录。当前首版按 macOS 本机试用交付，通知沿用 Bark 或独立后台通知脚本。首版原生通知取舍、是否对外分发、是否仅覆盖 macOS 待作者确认。
+动工前 1–2 天的桌面 PWA 试用尚无验收记录。通知沿用 Bark 或独立后台通知脚本，首版原生通知取舍待作者确认。
 
 ## 使用
+
+双击 DMG，将 `LocalAIAgentMac` 拖到同一窗口的「应用程序」（Applications）文件夹，再从「应用程序」打开。当前试用版使用临时签名。
 
 打开 Local AI Agent 后，客户端按上次选择进入本机或远程模式。首次使用本机模式且尚未安装独立后台时，客户端会自动下载安装，完成后打开本机页面。
 
@@ -23,6 +26,8 @@
 `⌘⇧1` 和 `⌘⇧2` 切换模式，`⌘N` 开新窗口，`⌘R` 刷新。`localaiagent://open?path=…` 打开指定 Relay 页面。通知沿用 Bark 或独立后台通知脚本。
 
 ## 构建与复测
+
+运行 `scripts/macos/build-app.sh` 生成 DMG 和 SHA-256 文件。脚本只读挂载镜像，验证「应用程序」快捷方式、应用签名、文件内容和图标。0.1.4 已从成品镜像复制到临时目录并校验签名，应用内 6 个文件均与原版 ZIP 逐字节一致。
 
 第 03 轮修订包（含应用图标）由 `scripts/macos/build-app.sh` 生成于 `build/macos/LocalAIAgentMac-0.1.0-arm64.zip`（SHA-256 以 `c50b73b3` 开头），同目录有校验文件，构建日志在 `build/macos/qa/round-03/icon/build-app.log`（加图标后的重新构建与 22 项测试日志也在同目录），修复前的构建日志在 `build/macos/qa/round-03/build-app.log`；测试日志在同目录的 `mac.log`、`ios-unit.log` 和回退验证的 `mac-reverted-fixes.log`。第 02 轮包留存为 `build/macos/qa/round-02/LocalAIAgentMac-0.1.0-arm64.round-02.zip`。第 01 轮包仍在 `build/macos/qa/final-review-01.pj5lFN/package/`。脚本会校验版本、架构、签名、URL Scheme，要求 `.app` 内只有 Info.plist、PkgInfo、签名资源、主程序和编译后的应用图标 `AppIcon.icns`、`Assets.car`（网页文件、网页图标、manifest、Service Worker 放在任何位置都会失败）。图标由 `scripts/macos/make-icon.swift` 从 iOS 的 1024px 图标生成到 `macos/LocalAIAgentMac/Assets.xcassets`，并检查主程序内的 `/mindfs-assets/` 引用。需要 Xcode、XcodeGen 和 Python 3。
 

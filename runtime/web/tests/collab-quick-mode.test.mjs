@@ -1273,7 +1273,7 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
   ]);
   assert.equal(download.suggestedFilename(), "client.zip");
   assert.deepEqual(await readFile(await download.path()), zipBytes);
-  await fileDialog.getByRole("button", { name: "返回聊天" }).click();
+  await fileDialog.getByRole("button", { name: "返回对话" }).click();
   await expect(fileDialog).toHaveCount(0);
   await expect(releaseNotes).toBeVisible();
   await expect(stageInput).toHaveText("阶段草稿");
@@ -1521,7 +1521,8 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
   await expect(page.getByRole("main").getByRole("heading", { name: "本版更新" })).toBeVisible();
   assert.equal(new URL(page.url()).searchParams.get("file"), ".github/release-notes/standalone-0.1.70.md");
   await expect(fileDialog).toHaveCount(0);
-  await page.getByRole("button", { name: "日常单聊会话", exact: true }).click();
+  await page.getByRole("button", { name: "返回对话", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("session")).toBe("single-chat-1");
   await expect(releaseNotes).toBeVisible();
 
   await entryBtn.click();
@@ -2189,8 +2190,8 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
   await expect(page.locator(".collab-workspace")).toHaveAttribute("data-level", "detail");
   await releaseNotes.click();
   await expect(fileDialog.getByRole("heading", { name: "本版更新" })).toBeVisible();
-  await expect(fileDialog.getByRole("button", { name: "返回聊天" })).toBeInViewport();
-  await fileDialog.getByRole("button", { name: "返回聊天" }).click();
+  await expect(fileDialog.getByRole("button", { name: "返回对话" })).toBeInViewport();
+  await fileDialog.getByRole("button", { name: "返回对话" }).click();
   await expect(releaseNotes).toBeVisible();
   await expect(page.locator(".collab-workspace")).toHaveAttribute("data-level", "detail");
   await stepDetails.locator(":scope > summary").click();

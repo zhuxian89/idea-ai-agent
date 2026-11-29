@@ -15,6 +15,18 @@
 
 .file-editor-actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .file-editor-actions:empty { display: none; }
+.file-return-conversation {
+  align-self: flex-start;
+  flex-shrink: 0;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--accent-color);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
 .remote-file-modes { display: inline-flex; align-items: center; gap: 2px; margin-right: auto; }
 .remote-file-modes button { padding: 3px 10px; min-height: 28px; border: 0; border-radius: 5px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 12px; cursor: pointer; }
 .remote-file-modes button[aria-pressed="true"] { background: var(--selection-bg); color: var(--accent-color); font-weight: 600; }

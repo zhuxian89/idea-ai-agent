@@ -19,14 +19,40 @@ export type OtherProjectRuns =
 
 const FOLD_LIMIT = 6;
 
+interface TaskRow {
+  run: CollabRun;
+  requirement?: CollabRun;
+}
+
+export function collabTaskRows(runs: CollabRun[]): TaskRow[] {
+  const requirements = runs.filter((run) => run.mode === "requirement");
+  const byId = new Map(requirements.map((run) => [run.id, run]));
+  // Older runs carry the handoff ID on the requirement only.
+  const byTarget = new Map(requirements.map((run) => [run.steps[0]?.requirement?.handed_run_id, run]));
+  const linked = new Set<string>();
+  const rows = runs.map((run) => {
+    const sourceId = run.snapshot?.requirement_run_id;
+    const requirement = (sourceId && byId.get(sourceId)) || byTarget.get(run.id);
+    if (requirement) linked.add(requirement.id);
+    return { run, requirement };
+  });
+  return rows.filter(({ run }) => !linked.has(run.id));
+}
+
 /** 一条记录的类型：开大会 / 快速模式 / 开大会已转入快速实现。 */
-export function runKind(run: CollabRun): { key: "quick" | "group" | "both"; label: string } {
+export function runKind(run: CollabRun): { key: "quick" | "group" | "both" | "requirement"; label: string } {
+  if (run.mode === "requirement") return { key: "requirement", label: "需求理解" };
   if (run.mode === "group") return run.quick_run_id ? { key: "both", label: "大会 → 快速" } : { key: "group", label: "大会" };
   return { key: "quick", label: "快速" };
 }
 
 /** 状态说明：类型已由标签表示，这里只写进度。 */
 export function runStatusLabel(run: CollabRun): string {
+  if (run.mode === "requirement") {
+    const state = run.steps[0]?.requirement;
+    if (state?.handed_run_id) return state.handed_mode === "quick" ? "已交给快速模式" : "已交给开大会";
+    return run.status === "running" ? "模型回复中" : state?.version ? "需求文档待确认" : "需求对话中";
+  }
   if (run.mode === "group") {
     if (run.quick_run_id) {
       switch (run.quick_run_status) {
@@ -63,7 +89,7 @@ export function runMatchesFilter(run: CollabRun, filter: RunFilter): boolean {
 interface Props {
   projects: RunProject[];
   currentRootId: string | null;
-  currentRuns: CollabRun[];
+  currentRows: TaskRow[];
   others: Record<string, OtherProjectRuns>;
   filter: RunFilter;
   activeRunId: string | null;
@@ -89,7 +115,7 @@ function formatCompactRunTime(raw?: string): string {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
-function RunKindIcon({ kind }: { kind: { key: "quick" | "group" | "both"; label: string } }) {
+function RunKindIcon({ kind }: { kind: { key: "quick" | "group" | "both" | "requirement"; label: string } }) {
   return (
     <span
       className="collab-run-kind"
@@ -98,7 +124,7 @@ function RunKindIcon({ kind }: { kind: { key: "quick" | "group" | "both"; label:
       aria-label={kind.label}
       title={kind.label}
     >
-      {kind.key === "quick" ? (
+      {kind.key === "requirement" ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 3h10l4 4v14H5z M8 11h8 M8 15h6" /></svg> : kind.key === "quick" ? (
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
         </svg>
@@ -123,8 +149,9 @@ function RunKindIcon({ kind }: { kind: { key: "quick" | "group" | "both"; label:
   );
 }
 
-function RunRow({ run, rootId, active, agents, onOpen, onDelete }: {
+function RunRow({ run, title, rootId, active, agents, onOpen, onDelete }: {
   run: CollabRun;
+  title: string;
   rootId: string;
   active: boolean;
   agents: AgentStatus[];
@@ -139,7 +166,7 @@ function RunRow({ run, rootId, active, agents, onOpen, onDelete }: {
     .map((member) => formatCollabMemberBadge(member, agents, { resolveDefaultFromAgent: false }))
     .join(" → ");
   const timeText = formatCompactRunTime(run.updated_at || run.created_at);
-  const rowTooltip = [run.title, `${kind.label} · ${statusText}`, members].filter(Boolean).join("\n");
+  const rowTooltip = [title, `${kind.label} · ${statusText}`, members].filter(Boolean).join("\n");
   return (
     <div
       className={`collab-run-item ${active ? "active" : ""}`}
@@ -156,7 +183,7 @@ function RunRow({ run, rootId, active, agents, onOpen, onDelete }: {
       tabIndex={0}
     >
       <RunKindIcon kind={kind} />
-      <span className="collab-run-title">{run.title}</span>
+      <span className="collab-run-title">{title}</span>
       {showDot ? (
         <span className={`collab-run-dot ${effectiveStatus}`} title={statusText} aria-hidden="true" />
       ) : null}
@@ -179,7 +206,7 @@ function RunRow({ run, rootId, active, agents, onOpen, onDelete }: {
 function ProjectGroup({ project, current, runs, totalRuns, filter, activeRunId, agents, onOpen, onDelete }: {
   project: RunProject;
   current: boolean;
-  runs: CollabRun[];
+  runs: TaskRow[];
   totalRuns: number;
   filter: RunFilter;
   activeRunId: string | null;
@@ -189,10 +216,10 @@ function ProjectGroup({ project, current, runs, totalRuns, filter, activeRunId, 
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const activeIndex = runs.findIndex((run) => run.id === activeRunId);
+  const activeIndex = runs.findIndex(({ run, requirement }) => run.id === activeRunId || requirement?.id === activeRunId);
   const showAll = expanded || activeIndex >= FOLD_LIMIT;
   const visible = showAll ? runs : runs.slice(0, FOLD_LIMIT);
-  const waiting = runs.filter((run) => (run.quick_run_status || run.status) === "waiting_user").length;
+  const waiting = runs.filter(({ run }) => (run.quick_run_status || run.status) === "waiting_user").length;
   return (
     <section className="collab-run-group" data-current={current ? "1" : undefined} aria-label={project.name}>
       <button
@@ -220,8 +247,8 @@ function ProjectGroup({ project, current, runs, totalRuns, filter, activeRunId, 
             </div>
           ) : (
             <>
-              {visible.map((run) => (
-                <RunRow key={run.id} run={run} rootId={project.id} active={activeRunId === run.id} agents={agents} onOpen={onOpen} onDelete={onDelete} />
+              {visible.map(({ run, requirement }) => (
+                <RunRow key={requirement?.id || run.id} run={run} title={requirement?.title || run.title} rootId={project.id} active={activeRunId === run.id || activeRunId === requirement?.id} agents={agents} onOpen={onOpen} onDelete={onDelete} />
               ))}
               {runs.length > visible.length ? (
                 <button type="button" className="collab-run-more" onClick={() => setExpanded(true)}>
@@ -237,10 +264,10 @@ function ProjectGroup({ project, current, runs, totalRuns, filter, activeRunId, 
 }
 
 /** 多 Agent 侧栏的记录列表：所有项目按项目分组，当前项目在最上，每条带类型标签。 */
-export function CollabRunList({ projects, currentRootId, currentRuns, others, filter, activeRunId, agents, onOpen, onDelete, onRetry }: Props) {
+export function CollabRunList({ projects, currentRootId, currentRows, others, filter, activeRunId, agents, onOpen, onDelete, onRetry }: Props) {
   const currentProject = projects.find((item) => item.id === currentRootId) || (currentRootId ? { id: currentRootId, name: "当前项目" } : null);
-  const groups: Array<{ project: RunProject; current: boolean; all: CollabRun[] }> = [];
-  if (currentProject) groups.push({ project: currentProject, current: true, all: currentRuns });
+  const groups: Array<{ project: RunProject; current: boolean; all: TaskRow[] }> = [];
+  if (currentProject) groups.push({ project: currentProject, current: true, all: currentRows });
   let loading = 0;
   let failed = 0;
   for (const project of projects) {
@@ -249,7 +276,7 @@ export function CollabRunList({ projects, currentRootId, currentRuns, others, fi
     if (!entry || entry.state === "loading") { loading += 1; continue; }
     if (entry.state === "error") { failed += 1; continue; }
     // 其他项目没有记录就不占位，避免一长串空分组。
-    if (entry.items.length > 0) groups.push({ project, current: false, all: entry.items });
+    if (entry.items.length > 0) groups.push({ project, current: false, all: collabTaskRows(entry.items) });
   }
   const everyoneEmpty = groups.every((group) => group.all.length === 0) && loading === 0 && failed === 0;
   return (
@@ -260,10 +287,10 @@ export function CollabRunList({ projects, currentRootId, currentRuns, others, fi
           key={group.project.id}
           project={group.project}
           current={group.current}
-          runs={group.all.filter((run) => runMatchesFilter(run, filter))}
+          runs={group.all.filter(({ run }) => runMatchesFilter(run, filter))}
           totalRuns={group.all.length}
           filter={filter}
-          activeRunId={activeRunId}
+          activeRunId={group.current ? activeRunId : null}
           agents={agents}
           onOpen={onOpen}
           onDelete={onDelete}

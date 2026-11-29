@@ -90,6 +90,12 @@ export function isMacAppRuntime(): boolean {
   return app?.platform === "macos";
 }
 
+export function isDesktopAppRuntime(): boolean {
+  if (!isBrowserRuntime()) return false;
+  const app = (window as Window & { MindFSDesktopApp?: { platform?: string } }).MindFSDesktopApp;
+  return app?.platform === "windows" || isMacAppRuntime();
+}
+
 export function isHarmonyRuntime(): boolean {
   return getNativePlatform() === "harmony";
 }
@@ -167,5 +173,5 @@ export function shouldRegisterServiceWorker(): boolean {
 }
 
 export function shouldEnablePWAInstall(): boolean {
-  return !isNativeShellRuntime() && !isIOSAppRuntime() && !isMacAppRuntime();
+  return !isNativeShellRuntime() && !isIOSAppRuntime() && !isDesktopAppRuntime();
 }
