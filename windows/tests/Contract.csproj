@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net9.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../LocalAIAgentClient/Routes.cs" Link="Routes.cs"/>
+    <Compile Include="../LocalAIAgentClient/LocalDiscovery.cs" Link="LocalDiscovery.cs"/>
+    <Compile Include="../LocalAIAgentClient/LocalNavigation.cs" Link="LocalNavigation.cs"/>
+    <None Include="../../tests/desktop-client/contract.json" Link="contract.json" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+</Project>

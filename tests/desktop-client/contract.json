@@ -1,0 +1,29 @@
+{
+  "loopback": [
+    ["http://127.0.0.1:7001", true], ["http://127.20.30.40:7001/", true],
+    ["http://[::1]:7001", true], ["http://[::ffff:127.0.0.1]:7001", true],
+    ["http://localhost:7001", false], ["http://127.1:7001", false],
+    ["http://127.0.0.1", false], ["http://127.0.0.1:0", false], ["http://127.0.0.1:65536", false],
+    ["https://127.0.0.1:7001", false], ["http://127.0.0.1:7001/?x", false], ["http://u@127.0.0.1:7001", false]
+  ],
+  "tokens": [["one+two &three", "one%2Btwo%20%26three"], ["中文", "%E4%B8%AD%E6%96%87"]],
+  "links": [
+    ["localaiagent://open?path=%2Fn%2Ftest%2F%3Fs%3D2%23draft", "https://relay.20260310.best/n/test/?s=2#draft"],
+    ["localaiagent://open?url=https%3A%2F%2Frelay.20260310.best%2Fn%2Fa%2F", "https://relay.20260310.best/n/a/"],
+    ["localaiagent://open?path=%2F%2Fexample.org", null], ["localaiagent://open?path=%2Fa&url=%2Fb", null],
+    ["localaiagent://open?url=https%3A%2F%2Fexample.org", null], ["localaiagent://open?path=%2F%5Ctest", null]
+  ],
+  "external": [["https://example.org/", true], ["mailto:test@example.org", true], ["file:///tmp/test", false], ["javascript:void(0)", false]],
+  "navigation": [
+    [null, "https://relay.20260310.best/nodes", "allow"],
+    [null, "https://relay.20260310.best/n/a/?s=2#draft", "routeNode"],
+    ["a", "https://relay.20260310.best:443/n/a/editor", "allow"],
+    ["a", "https://relay.20260310.best/n/b/editor", "routeNode"],
+    ["a", "https://relay.20260310.best/login", "routeNode"],
+    ["a", "https://relay.20260310.best:444/n/a/", "external"],
+    [null, "https://example.org/n/a/", "external"],
+    [null, "file:///tmp/test", "cancel"]
+  ],
+  "restore": ["http://127.0.0.1:7001/p%20q/?session=a%2Bb#draft", "http://127.0.0.1:7002/p%20q/?session=a%2Bb#draft"],
+  "renew": [true, false]
+}
