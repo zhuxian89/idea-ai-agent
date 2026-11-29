@@ -1,10 +1,10 @@
 # Local AI Agent Windows 客户端
 
-首版面向 Windows 10、11 x64，使用 .NET Framework 4.8、WPF 和系统 Evergreen WebView2。工作台页面、脚本和样式由连接的后台提供。0.1.0 为未签名试用版，Windows SmartScreen 可能提示。
+首版面向 Windows 10、11 x64，使用 .NET Framework 4.8、WPF 和系统 Evergreen WebView2。工作台页面、脚本和样式由连接的后台提供。0.1.1 为未签名试用版，Windows SmartScreen 可能提示。
 
 ## 使用试用包
 
-- 双击 `LocalAIAgentClient-0.1.0-windows-x64-setup.exe`，按当前用户安装到 `%LOCALAPPDATA%\Programs\LocalAIAgentClient`。安装器创建开始菜单入口并注册 `localaiagent://`。升级时重复运行安装器。
+- 双击 `LocalAIAgentClient-0.1.1-windows-x64-setup.exe`，按当前用户安装到 `%LOCALAPPDATA%\Programs\LocalAIAgentClient`。安装器创建开始菜单入口并注册 `localaiagent://`。升级时重复运行安装器。
 - 客户端需要 .NET Framework 4.8 或兼容就地更新，以及系统 Evergreen WebView2。试用包的 WebView2 版本检查设为 `141.0.3537.50`。安装器提供微软下载入口。[.NET Framework](https://dotnet.microsoft.com/download/dotnet-framework/net48) · [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
 - 首次打开选择「本机工作台」或「登录远程 Relay」。本机已有运行中的后台时直接连接，已安装时可点击启动，缺少后台时自动下载一次。独立后台默认安装到 `%LOCALAPPDATA%\Programs\LocalAIAgent`。
 - 在远程模式中，点「＋」选择账号和节点。在同一窗口切换页面会保留草稿。点「⋯」可以新建窗口、刷新、页内查找或进入全屏。
@@ -39,7 +39,7 @@ $env:MINDFS_AGENTS_CONFIG = Join-Path $work 'agents.json'
 从仓库用 **64 位 Windows PowerShell 5.1** 运行以下命令，可用便携包中的 SDK 库和系统 WebView2 检查一个 Environment 下的本机页、私密选择页及十个节点 Profile。测试存储写入临时目录，脚本输出系统和运行时版本。
 
 ```powershell
-powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File scripts/windows-client/verify-webview.ps1 -PortableZip .\build\windows-client\dist\LocalAIAgentClient-0.1.0-windows-x64-portable.zip
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File scripts/windows-client/verify-webview.ps1 -PortableZip .\build\windows-client\dist\LocalAIAgentClient-0.1.1-windows-x64-portable.zip
 ```
 
 在带 Python 3 的隔离 Windows 桌面中，解压最终便携包，从仓库根目录执行下面的命令，将客户端路径换成解压后的实际路径。脚本启动临时回环后台和真实客户端。它确认损坏账号文件时本机仍能连接，将焦点放进网页输入框并按 F11 进入、退出全屏，再核对附件连续两次 401 只触发一次续签及最终错误提示。运行时请让客户端保持前台。
@@ -47,6 +47,10 @@ powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File scripts/windows-cli
 ```powershell
 py -3 scripts/windows-client/verify-local-session.py .\windows\LocalAIAgentClient\bin\Release\net48\LocalAIAgentClient.exe
 ```
+
+## 界面截图验收
+
+分支 `verify-windows-client-*` 的推送会运行 `.github/workflows/windows-client-visual.yml`。它在 Windows 运行器上编译客户端，用隔离目录启动真实窗口，保存首屏（浅色、深色、窄窗、最大化）、后台未运行、安装失败、下载中、远程登录页、已连接和窗口菜单的整屏 PNG，作为 `client-screens` 产物上传。发布前逐张查看。脚本 `scripts/windows-client/capture-screens.ps1` 也可在带桌面的 Windows PowerShell 5.1 中单独运行。
 
 ## 构建和验证
 

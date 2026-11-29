@@ -128,7 +128,9 @@ namespace LocalAIAgentClient
             connected = null;
             if (local != null) local.Loaded = false;
             if (Backend.Executable() != null) Notice(NoticeKind.Idle, "本机后台尚未运行", "", "后台已安装，启动后即可使用", ("启动本机后台", StartBackend), ("切换到远程", () => Switch(true, true)));
-            else if (Backend.Attempted) Notice(NoticeKind.Error, installError ?? "本机后台尚未安装", Backend.Log, installError == null ? "需要先安装后台，客户端才能连接这台电脑" : "安装没有完成，可以重试或复制命令手动安装", ("重试安装", Install), ("复制安装命令", () => Clipboard.SetText(LocalBackend.Command)));
+            else if (Backend.Attempted) Notice(NoticeKind.Error, installError == null ? "本机后台尚未安装" : "本机后台安装失败",
+                installError == null ? Backend.Log : installError + (string.IsNullOrEmpty(Backend.Log) ? "" : "\n\n" + Backend.Log),
+                installError == null ? "需要先安装后台，客户端才能连接这台电脑" : "安装没有完成，可以重试或复制命令手动安装", ("重试安装", Install), ("复制安装命令", () => Clipboard.SetText(LocalBackend.Command)));
             else Install();
         }
 

@@ -121,6 +121,7 @@ try {
     Write-Host '== downloading'
     SetTheme $false
     $root = NewRoot
+    'local' | Set-Content (Join-Path $root 'client\last-mode') -NoNewline
     $process = Start-Client $root
     try {
         Place $process 'normal'
