@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { isIdeaRuntime, openIdeaFile } from "../../services/ideaBridge";
+import { openIdeaFile } from "../../services/ideaBridge";
 import { buildBaseTimeline } from "../../hooks/useSessionStream";
 import { type Session, sessionService } from "../../services/session";
 import type { useAppFoundation } from "./useAppFoundation";
@@ -8,7 +8,6 @@ import type { useSessionSelection } from "./useSessionSelection";
 import type { useManagedRoots } from "./useManagedRoots";
 import type { useSessionList } from "./useSessionList";
 import type { useSessionCacheState } from "./useSessionCacheState";
-import type { useActionHandlers } from "./useActionHandlers";
 import type { useSessionRestore } from "./useSessionRestore";
 
 type Deps = {
@@ -18,18 +17,16 @@ type Deps = {
   managedRootsApi: ReturnType<typeof useManagedRoots>;
   sessionListApi: ReturnType<typeof useSessionList>;
   sessionCacheStateApi: ReturnType<typeof useSessionCacheState>;
-  actionHandlersApi: ReturnType<typeof useActionHandlers>;
   sessionRestoreApi: ReturnType<typeof useSessionRestore>;
 };
 
-export function useSessionViewModel({ appFoundationApi, currentRootApi, sessionSelectionApi, managedRootsApi, sessionListApi, sessionCacheStateApi, actionHandlersApi, sessionRestoreApi }: Deps) {
+export function useSessionViewModel({ appFoundationApi, currentRootApi, sessionSelectionApi, managedRootsApi, sessionListApi, sessionCacheStateApi, sessionRestoreApi }: Deps) {
   const { boundSessionByRootRef, drawerSessionByRootRef, selectedSessionRef, t } = appFoundationApi;
   const { currentRootId, currentRootIdRef } = currentRootApi;
   const { activeBoundSessionKey, cacheVersion, currentSession, rootSessionKey, selectedSession, setEditDraftRequest } = sessionSelectionApi;
   const { managedRootIds } = managedRootsApi;
   const { multiProjectPendingByKey } = sessionListApi;
   const { getSessionSnapshot } = sessionCacheStateApi;
-  const { actionHandlers } = actionHandlersApi;
   const { selectedSessionSnapshot } = sessionRestoreApi;
 
   const handleSelectedSessionFileClick = useCallback(
@@ -40,13 +37,9 @@ export function useSessionViewModel({ appFoundationApi, currentRootApi, sessionS
       if (!root) return;
       const path = typeof target === "string" ? target : target?.path;
       if (!path) return;
-      if (isIdeaRuntime) {
-        openIdeaFile(root, path);
-        return;
-      }
-      void actionHandlers.open({ path, root });
+      openIdeaFile(root, path);
     },
-    [actionHandlers],
+    [selectedSessionRef, currentRootIdRef],
   );
   const drawerSessionSnapshot = useMemo(
     () =>
@@ -129,13 +122,9 @@ export function useSessionViewModel({ appFoundationApi, currentRootApi, sessionS
       if (!root) return;
       const path = typeof target === "string" ? target : target?.path;
       if (!path) return;
-      if (isIdeaRuntime) {
-        openIdeaFile(root, path);
-        return;
-      }
-      void actionHandlers.open({ path, root });
+      openIdeaFile(root, path);
     },
-    [actionHandlers],
+    [currentRootIdRef],
   );
   const handleAskUserAnswer = useCallback(
     async (input: {

@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { basenameOfPath } from "./app/fileNavigation";
 import { ActionBar } from "./components/ActionBar";
 import { BottomSheet } from "./components/BottomSheet";
@@ -63,6 +63,7 @@ import { useRelayChrome } from "./app/workbench/useRelayChrome";
 import { useSessionSidebarModel } from "./app/workbench/useSessionSidebarModel";
 import { useCollabState } from "./app/workbench/useCollabState";
 import { SessionSidebar } from "./components/workbench/SessionSidebar";
+import { CollabFileDialog } from "./components/collab/CollabFileDialog";
 import { CollabShell, type CollabProjectOption } from "./components/collab/CollabShell";
 import "./components/collab/CollabShell.css";
 import type { AppProps } from "./app/workbench/appProps";
@@ -98,8 +99,8 @@ export function App(props: AppProps) {
   useAppBootstrap({ appFoundationApi, workbenchLayoutApi, currentRootApi, projectTreeApi, pluginStateApi, relayConnectionApi, managedRootsApi, sessionListApi, workbenchSessionNavigationApi, agentCatalogApi, actionHandlersApi, pluginsApi });
   useUrlNavigation({ appFoundationApi, currentRootApi, projectTreeApi, pluginStateApi, sessionListApi, workbenchSessionNavigationApi, actionHandlersApi });
   const actionBarModelApi = useActionBarModel({ appFoundationApi, currentRootApi, sessionSelectionApi, sessionCacheStateApi });
-  const sessionRestoreApi = useSessionRestore({ appFoundationApi, currentRootApi, sessionSelectionApi, sessionListApi, sessionCacheStateApi, actionHandlersApi });
-  const sessionViewModelApi = useSessionViewModel({ appFoundationApi, currentRootApi, sessionSelectionApi, managedRootsApi, sessionListApi, sessionCacheStateApi, actionHandlersApi, sessionRestoreApi });
+  const sessionRestoreApi = useSessionRestore({ appFoundationApi, currentRootApi, sessionSelectionApi, sessionListApi, sessionCacheStateApi });
+  const sessionViewModelApi = useSessionViewModel({ appFoundationApi, currentRootApi, sessionSelectionApi, managedRootsApi, sessionListApi, sessionCacheStateApi, sessionRestoreApi });
   const projectSidebarModelApi = useProjectSidebarModel({ appFoundationApi, currentRootApi, projectTreeApi, pluginStateApi, managedRootsApi, appServicesApi, gitApi, actionHandlersApi, sessionRestoreApi, sessionViewModelApi });
   const relayChromeApi = useRelayChrome({ appFoundationApi, currentRootApi, relayConnectionApi, managedRootsApi, appServicesApi });
   const sessionSidebarModelApi = useSessionSidebarModel({ appFoundationApi, workbenchLayoutApi, currentRootApi, sessionSelectionApi, managedRootsApi, sessionListApi, sessionCacheStateApi, sessionRestoreApi });
@@ -146,6 +147,17 @@ export function App(props: AppProps) {
     onClearStageSession: handleClearCollabStageSession,
     onReturnToSwitchedProject: handleReturnToSwitchedProject,
   });
+  const [previewFile, setPreviewFile] = useState<{ root: string; path: string } | null>(null);
+  useEffect(() => {
+    if (isIdeaRuntime) return;
+    const openFile = (event: Event) => {
+      const target = (event as CustomEvent<{ root: string; path: string }>).detail;
+      if (collabOpen) setPreviewFile(target);
+      else void actionHandlers.open(target);
+    };
+    window.addEventListener("ideaRemoteOpenFile", openFile);
+    return () => window.removeEventListener("ideaRemoteOpenFile", openFile);
+  }, [actionHandlers, collabOpen]);
   const collabProjects = useMemo<CollabProjectOption[]>(() => {
     const seen = new Set<string>();
     const list: CollabProjectOption[] = [];
@@ -231,7 +243,15 @@ export function App(props: AppProps) {
           latestRunEvent={latestRunEvent}
           onWaitingCountChange={setCollabWaitingCount}
           onBindStageSession={bindStageSession}
-          onExit={closeCollab}
+          onExit={() => { setPreviewFile(null); closeCollab(); }}
+          filePreview={previewFile && (
+            <CollabFileDialog key={JSON.stringify([previewFile.root, previewFile.path])}
+              target={previewFile.path} rootId={previewFile.root}
+              rootPath={managedRootByIdRef.current[previewFile.root]?.root_path}
+              store={fileViewerStateApi.fileEditStore}
+              onFileClick={(path) => setPreviewFile({ root: previewFile.root, path })}
+              onClose={() => setPreviewFile(null)} />
+          )}
           sidebarFooter={!isMobile ? (
             <SidebarServiceFooter
               showMonitor={isStandaloneRuntime}

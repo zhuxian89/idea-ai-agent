@@ -80,6 +80,7 @@ interface CollabShellProps {
   onBindStageSession: (session: SessionItem | null) => void;
   onExit: () => void;
   conversationSessionKey?: string;
+  filePreview: React.ReactNode;
   conversationView: React.ReactNode;
   composerView: React.ReactNode;
   /** 侧栏底部的电脑状态、公网访问入口和版本号，由上层与单聊共用同一组件传入 */
@@ -138,6 +139,7 @@ export function CollabShell({
   onBindStageSession,
   onExit,
   conversationSessionKey,
+  filePreview,
   conversationView,
   composerView,
   sidebarFooter,
@@ -2614,6 +2616,8 @@ export function CollabShell({
           </section>
         ) : null}
       </div>
+
+      {filePreview}
 
       {/* Handoff Document Markdown Preview Modal (Reusing FileViewer + MarkdownViewer) */}
       {docPreview && docPreview.rootId === rootId ? (

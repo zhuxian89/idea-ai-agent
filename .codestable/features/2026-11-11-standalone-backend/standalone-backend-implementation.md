@@ -922,3 +922,26 @@ IDEA_COLLAB_DIST="$review_dist" node --test tests/collab-meeting.test.mjs tests/
   - 公开与转正：草稿回读比对、快进合并 `main`、公开 `standalone-v0.1.69`（保持插件 `v0.1.27` 为 `Latest`）、24 个公开附件匿名逐字节回读、Windows PowerShell 5.1 公开下载验证、更新 `scripts/standalone/version.txt` 为 `0.1.69`（提交 `c7c3f53`）、`raw.githubusercontent.com` 缓存收敛后无参数默认在线安装验证、归档并下架旧 `standalone-v0.1.68`（保留 Git 标签）及清理临时分支 `standalone-0.1.69`。
 - **发布地址**：[standalone-v0.1.69](https://github.com/zhuxian89/idea-ai-agent/releases/tag/standalone-v0.1.69)。
 - **仍需人工实机确认的范围**：Linux/Windows ARM64 与 macOS Intel 物理真机运行、macOS 真实服务升级与 Windows 真实登录自启、以及手机真机软键盘/手势与真删除体验。
+
+## 0.1.70 正式发布（2026-11-28）
+
+- **范围**：按用户要求仅发布独立后台正式版 **`0.1.70`**（不发 IDEA 插件，线上插件 `v0.1.27` 保持 `Latest` 不动）。基于临时分支 `standalone-0.1.70` 提交 `0d89a90`（`69c900f` + 窄屏下 Antigravity 余量标题点击区修复），触发 `.github/workflows/release-standalone.yml`（`mode=formal`，`targets=all`）。
+- **主要变更**：
+  - Antigravity（`agy`）模型选择器可折叠「余量」区块：后端 `GET /api/agents/antigravity/quota` 调用 `agy -p "/usage" --output-format json`（5 分钟内存缓存 + singleflight + 配置/环境切换失效），前端折叠态单行摘要、展开态双池进度条与低余量重置倒计时并支持手动刷新。
+  - 桌面网页与 IDEA 插件顶栏统一改用左上角低调「单聊 | 多Agent」分段切换器，保留待处理角标，保持手机端既有样式。
+  - 多 Agent 会话列表重做为参照单聊的 `38px` 单行纯图标布局（蓝色闪电 = 快速、紫色多人 = 大会、多人加迷你闪电 = 大会转快速；仅运行中/待处理/失败亮状态点，已完成静默显示时间）。
+  - 单项目会话列表（含搜索结果与孤儿子会话）彻底隐藏所有子 Agent 会话，单项目拉取统一传 `top_level=1`。
+  - 合入工作区已完成的手机开会页与回车换行改进及 macOS 客户端模式切换页与 WebKit/下载优化。
+- **CI 流水线验证（[Run 46152844140](https://github.com/zhuxian89/idea-ai-agent/actions/runs/46152844140)，全绿通过）**：
+  - `plan` 与 `gates`：旧库迁移与 `-race` 迁移测试、发布脚本单测、全量 Go 测试、全量前端类型检查与测试全部通过（首轮 [Run 46152138361](https://github.com/zhuxian89/idea-ai-agent/actions/runs/46152138361) 暴露 `antigravity-quota.test.mjs` 在 375px 窄屏收起点击落入刷新按钮热区，已于 `0d89a90` 修复后全绿）。
+  - `package`：干净检出构建六平台 24 个附件并通过 `verify-release-assets.mjs` 静态门禁（305 个网页文件、零 `/mindfs-assets/`）。
+  - 平台实测：`verify-linux-install`、`verify-linux-systemd`、`verify-macos-install`、`verify-windows`（Windows ACP 进程树测试 + Windows PowerShell 5.1 安装/升级/自更新）全部通过。
+  - 公开与转正：快进合并 `main`、公开 `standalone-v0.1.70`（保持插件 `v0.1.27` 为 `Latest`）、24 个公开附件匿名逐字节回读、Windows PowerShell 5.1 使用线上 `v0.1.27` 插件验证公开下载、更新 `scripts/standalone/version.txt` 为 `0.1.70`（提交 `ba8d557`）、`raw.githubusercontent.com` 缓存收敛后无参数默认在线安装验证、归档并下架旧 `standalone-v0.1.69`（保留 Git 标签）。
+- **发布地址**：[standalone-v0.1.70](https://github.com/zhuxian89/idea-ai-agent/releases/tag/standalone-v0.1.70)。
+- **仍需人工实机确认的范围**：Linux/Windows ARM64 与 macOS Intel 物理真机运行、macOS 真实服务升级与 Windows 真实登录自启，以及升级后经浏览器/手机实机核验 Antigravity 真实余量、分段切换器与紧凑列表观感。
+
+## 多 Agent 对话打开项目文件（2026-11-28）
+
+- 单聊和协作共用文件打开事件。独立版的多 Agent 模式在当前页面弹出文件查看器，保留阶段会话、输入框和页面地址。看完可点「返回聊天」或按 Esc。会议源码引用和查看器里的相对文件链接走同一条路径。
+- TypeScript 检查、Vite 构建通过。Chrome 隔离回归覆盖多 Agent 打开项目绝对路径的发布说明、从正文打开相对路径的 ZIP、下载并逐字节核对、404 后返回、草稿保留与继续输入、390px 手机详情页返回、会议源码引用，以及单聊正常打开文件并从侧栏回到原会话。IDEA 链接和桥接回归通过。
+- 桌面 WebKit 在同一构建上完成发布说明、ZIP 下载、错误返回和草稿回归。下载测试使用临时回环 HTTP 服务，因为 Chrome 下载管理器会直接访问页面来源。未生成发行包或升级已安装后台。

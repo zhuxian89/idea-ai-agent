@@ -2456,6 +2456,26 @@ button.collab-tc-select:focus-visible {
   height: min(84dvh, calc(var(--mindfs-viewport-height, 100dvh) - var(--cb-safe-top) - var(--cb-safe-bottom) - 24px));
 }
 
+.collab-file-dialog {
+  margin: auto;
+  padding: 0;
+  width: calc(100% - 24px);
+}
+
+.collab-file-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.34);
+}
+
+.collab-file-dialog .collab-mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collab-file-dialog .collab-btn-secondary {
+  flex: none;
+}
+
 .collab-modal-body--file {
   padding: 0;
   display: flex;

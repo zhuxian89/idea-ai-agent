@@ -107,6 +107,12 @@ test("开大会群聊与附件点名、多议题逐项裁决并实现、单议�
     const url = new URL(request.url());
     const pathname = url.pathname.replace(/^\/n\/[^/]+(?:\/p\/[^/]+)?/, "") || "/";
     const json = (value, status = 200) => route.fulfill({ status, json: value });
+    if (pathname === "/api/file" && url.searchParams.get("path") === "src/app.go") {
+      assert.equal(url.searchParams.get("root"), rootId);
+      const content = "package main\n".repeat(14);
+      return json({ file: { path: "src/app.go", name: "app.go", root: rootId,
+        content, size: content.length, encoding: "utf-8", ext: ".go", truncated: false } });
+    }
     if (pathname === "/api/dirs") return json([{ id: rootId, display_name: "演示项目", root_path: "/workspace/demo" }]);
     if (pathname === "/api/dir") return json({ entries: [] });
     if (pathname === "/api/relay/status") return json({ remote_host: false, e2ee_required: false });
@@ -435,7 +441,12 @@ test("开大会群聊与附件点名、多议题逐项裁决并实现、单议�
   await expect(summaryToggle).toHaveAttribute("aria-expanded", "true");
   const firstItem = page.locator(".meeting-summary .meeting-item").first();
   await firstItem.locator("summary").click();
-  await expect(firstItem.getByRole("button", { name: "src/app.go:12–13" }).first()).toBeVisible();
+  const citation = firstItem.getByRole("button", { name: "src/app.go:12–13" }).first();
+  await citation.click();
+  const citedFile = page.getByRole("dialog", { name: "src/app.go" });
+  await expect(citedFile.locator("code")).toContainText("package main");
+  await citedFile.getByRole("button", { name: "返回聊天" }).click();
+  await expect(citation).toBeVisible();
   await firstItem.getByRole("button", { name: "看交付文件" }).first().click();
   const docModal = page.locator(".collab-modal--doc");
   await expect(docModal.getByRole("heading", { name: "交付文件预览", exact: true })).toBeVisible();

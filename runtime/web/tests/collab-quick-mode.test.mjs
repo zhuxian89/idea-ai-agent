@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,6 +34,21 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
     runSocket = socket;
   });
 
+  const zipBytes = Buffer.from("504b0506" + "00".repeat(18), "hex");
+  // Chrome's download manager reads the attachment directly from the page origin.
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, "http://localhost");
+    if (url.pathname === "/api/file" && url.searchParams.get("download") === "1" &&
+        url.searchParams.get("root") === "proj-1" && url.searchParams.get("path") === "build/macos/client.zip") {
+      res.writeHead(200, { "Content-Type": "application/zip", "Content-Disposition": 'attachment; filename="client.zip"' });
+      res.end(zipBytes);
+    } else {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const origin = `http://127.0.0.1:${server.address().port}`;
   const errors = [];
   const submittedPayloads = [];
   const cleanedPayloads = [];
@@ -524,7 +540,7 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
           role: "assistant",
           agent: "codex",
           model: "gpt-5.3-codex",
-          content: "收到，单聊会话保持完全独立。",
+          content: "收到，单聊会话保持完全独立。\n\n[发布说明](/workspace/idea-ai-agent/.github/release-notes/standalone-0.1.70.md)",
           timestamp: "2026-11-25T08:00:05Z",
         },
       ],
@@ -555,7 +571,7 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
           role: "assistant",
           agent: "codex",
           model: "gpt-5.3-codex",
-          content: "我已实现 `ControlBlockFilter` 并写入 `.mindfs/runs/run-wait/01-impl.md`，也回应了全部 3 条审核意见。",
+          content: "我已实现 `ControlBlockFilter` 并写入 `.mindfs/runs/run-wait/01-impl.md`，也回应了全部 3 条审核意见。\n\n[发布说明](/workspace/idea-ai-agent/.github/release-notes/standalone-0.1.70.md)",
           timestamp: "2026-11-25T08:12:00Z",
         },
       ],
@@ -672,7 +688,7 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
     },
   };
 
-  await page.route("https://entry.test/**", async (route) => {
+  await page.route(`${origin}/**`, async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const method = req.method();
@@ -731,6 +747,23 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
           size: 128,
         }));
         return json({ files });
+      }
+      if (pathname === "/api/file" && method === "GET") {
+        assert.equal(url.searchParams.get("root"), "proj-1");
+        const filePath = url.searchParams.get("path");
+        if (filePath === ".github/release-notes/standalone-0.1.70.md") {
+          const content = "# 本版更新\n\n[安装包](../../build/macos/client.zip) · [旧附件](removed.txt)";
+          return json({ file: { path: filePath, name: path.basename(filePath), root: "proj-1",
+            content, encoding: "utf-8", size: Buffer.byteLength(content), ext: ".md", truncated: false } });
+        }
+        if (filePath === "build/macos/client.zip") {
+          if (url.searchParams.get("download") === "1") {
+            return route.continue();
+          }
+          return json({ file: { path: filePath, name: "client.zip", root: "proj-1",
+            content: "", encoding: "binary", size: zipBytes.length, ext: ".zip", truncated: false } });
+        }
+        return json({ error: "file not found" }, 404);
       }
       if (pathname === "/api/file/raw" && method === "GET") {
         return route.fulfill({
@@ -1188,7 +1221,7 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
       localStorage.setItem("mindfs-remote-glow", JSON.stringify({ on: true, fx: "orbit", color: "teal", custom: "#6366f1", speed: "fast" }));
     }
   });
-  await page.goto("https://entry.test/");
+  await page.goto(origin);
   await page.getByRole("button", { name: "打开文件树菜单" }).click();
   await expect(page.getByRole("button", { name: /Agent 状态框流光/ })).toBeVisible();
   await page.getByRole("button", { name: "打开文件树菜单" }).click();
@@ -1225,6 +1258,34 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
   await expect(
     page.locator(".collab-detail-pane").getByText(/我已实现.*ControlBlockFilter/),
   ).toBeVisible();
+  const stageUrl = page.url();
+  const stageInput = page.locator(".collab-detail-footer [contenteditable=true]");
+  await stageInput.fill("阶段草稿");
+  const releaseNotes = page.getByRole("link", { name: "发布说明" });
+  const fileDialog = page.getByRole("dialog");
+  await releaseNotes.click();
+  await expect(fileDialog.getByRole("heading", { name: "本版更新" })).toBeVisible();
+  await fileDialog.getByRole("link", { name: "安装包" }).click();
+  await expect(fileDialog).toHaveAccessibleName("build/macos/client.zip");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    fileDialog.getByRole("button", { name: "下载文件" }).click(),
+  ]);
+  assert.equal(download.suggestedFilename(), "client.zip");
+  assert.deepEqual(await readFile(await download.path()), zipBytes);
+  await fileDialog.getByRole("button", { name: "返回聊天" }).click();
+  await expect(fileDialog).toHaveCount(0);
+  await expect(releaseNotes).toBeVisible();
+  await expect(stageInput).toHaveText("阶段草稿");
+  await releaseNotes.click();
+  await fileDialog.getByRole("link", { name: "旧附件" }).click();
+  await expect(fileDialog.getByRole("alert")).toContainText("404");
+  await page.keyboard.press("Escape");
+  await expect(fileDialog).toHaveCount(0);
+  await stageInput.fill("继续当前阶段");
+  await expect(stageInput).toHaveText("继续当前阶段");
+  await stageInput.fill("");
+  assert.equal(page.url(), stageUrl);
   assert.equal(new URL(page.url()).searchParams.get("session") || "", "");
   await page.getByRole("button", { name: "返回单聊" }).first().click();
   await expect(page.locator(".collab-shell")).toHaveCount(0);
@@ -1456,6 +1517,12 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
   await page.locator("text=日常单聊会话 >> visible=true").first().click();
   await expect(page.getByText("收到，单聊会话保持完全独立。")).toBeVisible();
   await expect(page.getByText("主模型实现 · 重构流式控制块过滤器")).toHaveCount(0);
+  await releaseNotes.click();
+  await expect(page.getByRole("main").getByRole("heading", { name: "本版更新" })).toBeVisible();
+  assert.equal(new URL(page.url()).searchParams.get("file"), ".github/release-notes/standalone-0.1.70.md");
+  await expect(fileDialog).toHaveCount(0);
+  await page.getByRole("button", { name: "日常单聊会话", exact: true }).click();
+  await expect(releaseNotes).toBeVisible();
 
   await entryBtn.click();
   await expect(page.locator(".collab-shell")).toBeVisible();
@@ -2007,7 +2074,7 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
 
   // 4. IDEA Compact Toolwindow Layout (?ide=1)
   await page.setViewportSize({ width: 520, height: 860 });
-  await page.goto("https://entry.test/?ide=1");
+  await page.goto(`${origin}/?ide=1`);
   const ideaSwitch = page.locator(".idea-mode-switch:visible").first();
   await expect(ideaSwitch).toBeVisible();
   await expect(ideaSwitch.getByRole("button", { name: "单聊" })).toHaveAttribute("aria-pressed", "true");
@@ -2025,7 +2092,7 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
 
   // 5. Real iPhone App / Dynamic Island Safe Area (59px top, 34px bottom) + Top Header 多Agent模式
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("https://entry.test/?device=phone");
+  await page.goto(`${origin}/?device=phone`);
   await page.evaluate(() => {
     const s = document.documentElement.style;
     s.setProperty("--mindfs-safe-area-top", "59.00px");
@@ -2119,6 +2186,12 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
   assert.equal((await reviewStep.boundingBox()).height, cardHeight);
   assert.equal((await finalStep.boundingBox()).height, cardHeight);
   await firstStep.getByRole("button").click();
+  await expect(page.locator(".collab-workspace")).toHaveAttribute("data-level", "detail");
+  await releaseNotes.click();
+  await expect(fileDialog.getByRole("heading", { name: "本版更新" })).toBeVisible();
+  await expect(fileDialog.getByRole("button", { name: "返回聊天" })).toBeInViewport();
+  await fileDialog.getByRole("button", { name: "返回聊天" }).click();
+  await expect(releaseNotes).toBeVisible();
   await expect(page.locator(".collab-workspace")).toHaveAttribute("data-level", "detail");
   await stepDetails.locator(":scope > summary").click();
   await expect(stepDetails.getByRole("button", { name: "01-impl.md" })).toBeVisible();

@@ -1,13 +1,11 @@
 import { useMemo, useEffect } from "react";
 import { SessionItem, hasSessionExchanges, toSessionItem } from "../sessionModel";
 import { type Session, hasCurrentActivityHistory } from "../../services/session";
-import { isIdeaRuntime } from "../../services/ideaBridge";
 import type { useAppFoundation } from "./useAppFoundation";
 import type { useCurrentRoot } from "./useCurrentRoot";
 import type { useSessionSelection } from "./useSessionSelection";
 import type { useSessionList } from "./useSessionList";
 import type { useSessionCacheState } from "./useSessionCacheState";
-import type { useActionHandlers } from "./useActionHandlers";
 
 type Deps = {
   appFoundationApi: ReturnType<typeof useAppFoundation>;
@@ -15,16 +13,14 @@ type Deps = {
   sessionSelectionApi: ReturnType<typeof useSessionSelection>;
   sessionListApi: ReturnType<typeof useSessionList>;
   sessionCacheStateApi: ReturnType<typeof useSessionCacheState>;
-  actionHandlersApi: ReturnType<typeof useActionHandlers>;
 };
 
-export function useSessionRestore({ appFoundationApi, currentRootApi, sessionSelectionApi, sessionListApi, sessionCacheStateApi, actionHandlersApi }: Deps) {
+export function useSessionRestore({ appFoundationApi, currentRootApi, sessionSelectionApi, sessionListApi, sessionCacheStateApi }: Deps) {
   const { boundSessionByRootRef, lastMainSessionSnapshotRef, loadedSessionRef, loadingSessionRef, sessionCacheRef } = appFoundationApi;
   const { currentRootId, currentRootIdRef } = currentRootApi;
   const { bumpCacheVersion, rootSessionKey, selectedSession, selectedSessionLoading, setDrawerSessionForRoot, setSelectedSession } = sessionSelectionApi;
   const { sessions } = sessionListApi;
   const { clearSessionStale, getSessionSnapshot, isSessionStale, resolvePendingForSession, restoreActiveSession } = sessionCacheStateApi;
-  const { actionHandlers } = actionHandlersApi;
 
   const selectedSessionSnapshot = useMemo(() => {
     if (!selectedSession) {
@@ -126,16 +122,5 @@ export function useSessionRestore({ appFoundationApi, currentRootApi, sessionSel
     restoreActiveSession,
     setDrawerSessionForRoot,
   ]);
-  useEffect(() => {
-    if (isIdeaRuntime) return;
-    const open = (event: Event) => {
-      const detail = (event as CustomEvent<{ root: string; path: string }>)
-        .detail;
-      actionHandlers.open(detail);
-    };
-    window.addEventListener("ideaRemoteOpenFile", open);
-    return () => window.removeEventListener("ideaRemoteOpenFile", open);
-  }, [actionHandlers]);
-
   return { selectedSessionSnapshot, sessionByKey };
 }
