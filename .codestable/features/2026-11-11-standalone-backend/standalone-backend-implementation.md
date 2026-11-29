@@ -1,6 +1,10 @@
 ## 0.1.73 正式发布
 
-发布基线为正式版 0.1.72。本次含 Windows 在线入口修改，先推发布分支，再由正式流水线完成隔离安装和公开验证。
+正式版从 `0458a01` 构建，`2bec3ee` 将默认安装版本切换为 `0.1.73`。[正式版](https://github.com/zhuxian89/idea-ai-agent/releases/tag/standalone-v0.1.73)
+
+- 正式流水线 11 个作业均通过，覆盖看板旧库迁移与竞态测试、全量 Go 测试、14 项发布脚本测试和 432 项前端测试。[流水线记录](https://github.com/zhuxian89/idea-ai-agent/actions/runs/46262869496)
+- 六平台 24 个附件均通过静态校验和公开匿名逐字节回读。Linux 隔离安装与 systemd、macOS arm64 隔离安装、Windows PowerShell 5.1 安装与自更新、公开下载及默认在线安装验证通过。[Windows 在线安装脚本检查](https://github.com/zhuxian89/idea-ai-agent/actions/runs/46262844687)
+- 旧版 `0.1.72` 已下架，Git 标签保留。线上仅有一个独立后台 Release。IDEA 插件 `v0.1.27` 仍为 Latest，其 6 个附件的 ID 与摘要均与发布前一致。
 
 ## 需求理解与文件交接（2026-11-29）
 

@@ -3,7 +3,7 @@
 
 ## 当前状态（2026-11-29）
 
-- 独立后台 `0.1.73` 准备发布，六平台正式流水线待验证。[发布记录](standalone-backend-implementation.md#0173-正式发布)
+- 独立后台 `0.1.73` 已正式发布并成为默认安装版本。六平台共 24 个公开附件已验证，IDEA 插件 `v0.1.27` 仍为 Latest。[正式版](https://github.com/zhuxian89/idea-ai-agent/releases/tag/standalone-v0.1.73) · [发布记录](standalone-backend-implementation.md#0173-正式发布)
 
 - Windows x64 客户端 0.1.0 试用版已发布，公开附件为 EXE 安装器。GitHub Windows 运行器已使用最终安装器验证 PowerShell 5.1 下的后台下载、安装和登录任务注册。Windows 10、11 桌面交互与实际登录自启由作者验收。[下载 EXE](https://github.com/zhuxian89/idea-ai-agent/releases/download/windows-client-v0.1.0/LocalAIAgentClient-0.1.0-windows-x64-setup.exe) · [试用包与验证记录](standalone-backend-implementation.md#windows-x64-客户端第二轮最终交付)
 

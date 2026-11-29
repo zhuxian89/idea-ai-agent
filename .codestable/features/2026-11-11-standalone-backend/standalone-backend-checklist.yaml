@@ -5,7 +5,7 @@ current_step: requirement-task-row
 steps:
 - id: standalone-0173-formal
   description: 六平台正式包、Windows 5.1、公开附件、默认安装入口与旧版下架。
-  status: in_progress
+  status: done
 - id: windows-client-010
   description: R1 至 R9 源码修订完成。R9 在工作目录创建成功后才进入安装状态，失败可直接重试。取消时若目录已消失，保留文件系统原始错误。
   status: done
