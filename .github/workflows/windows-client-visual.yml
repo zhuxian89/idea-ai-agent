@@ -4,7 +4,7 @@ on:
     branches: ['verify-windows-client-*']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   screens:
     runs-on: windows-latest
@@ -24,3 +24,42 @@ jobs:
         with:
           name: client-screens
           path: build/screens
+  installer:
+    # Verifies the exact setup.exe uploaded to the draft release windows-client-v<version>.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the draft installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = ([xml](Get-Content windows/LocalAIAgentClient/LocalAIAgentClient.csproj)).Project.PropertyGroup.Version | Where-Object { $_ }
+          "VERSION=$version" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          gh release download "windows-client-v$version" --repo $env:GITHUB_REPOSITORY --dir build/installer --pattern '*-setup.exe' --pattern '*-setup.exe.sha256'
+          $installer = Get-ChildItem build/installer -Filter '*-setup.exe' | Select-Object -First 1
+          $expected = ((Get-Content "$($installer.FullName).sha256" -Raw) -split '\s+')[0]
+          if ((Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLower() -ne $expected.ToLower()) { throw 'SHA-256 mismatch' }
+      - name: Install silently, inspect, launch, uninstall
+        shell: powershell
+        run: |
+          $installer = (Get-ChildItem build/installer -Filter '*-setup.exe' | Select-Object -First 1).FullName
+          $target = Join-Path $env:RUNNER_TEMP 'client-install'
+          $run = Start-Process $installer -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$target", "/LOG=$env:RUNNER_TEMP\setup.log" -Wait -PassThru
+          if ($run.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup.log"; throw "Installer exit code $($run.ExitCode)" }
+          $files = 'LocalAIAgentClient.exe', 'LocalAIAgentClient.exe.config', 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.Wpf.dll', 'runtimes\win-x64\native\WebView2Loader.dll', 'unins000.exe'
+          foreach ($f in $files) { if (-not (Test-Path (Join-Path $target $f))) { throw "Missing $f" } }
+          $exe = Join-Path $target 'LocalAIAgentClient.exe'
+          "ProductVersion $((Get-Item $exe).VersionInfo.ProductVersion)"
+          if ((Get-Item $exe).VersionInfo.ProductVersion -ne $env:VERSION) { throw 'Installed version differs from the release version' }
+          if (-not (Get-ItemProperty 'HKCU:\Software\Classes\localaiagent\shell\open\command').'(default)') { throw 'Protocol not registered' }
+          ./scripts/windows-client/capture-screens.ps1 -Exe $exe -Out build/installed-screens
+          py -3 scripts/windows-client/verify-local-session.py $exe
+          Start-Process (Join-Path $target 'unins000.exe') -ArgumentList '/VERYSILENT', '/NORESTART' -Wait
+          Start-Sleep -Seconds 2
+          if (Test-Path $exe) { throw 'Uninstall left the client behind' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installed-screens
+          path: build/installed-screens

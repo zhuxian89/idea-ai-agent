@@ -362,7 +362,7 @@ namespace LocalAIAgentClient
             if (Current != null) Current.View.Visibility = Visibility.Collapsed;
             navigationError.Visibility = Visibility.Collapsed;
             welcome.Visibility = Visibility.Collapsed; status.Visibility = Visibility.Visible; notice.Visibility = Visibility.Visible;
-            title.Text = heading; detail.Text = text; hint.Text = note ?? "";
+            title.Text = heading; text = CleanLog(text); detail.Text = text; hint.Text = note ?? "";
             hint.Visibility = string.IsNullOrEmpty(note) ? Visibility.Collapsed : Visibility.Visible;
             detail.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
             SetBusy(kind == NoticeKind.Busy);
@@ -387,6 +387,10 @@ namespace LocalAIAgentClient
             }
             UpdateBar();
         }
+
+        // Windows PowerShell wraps progress records as CLIXML when its output is redirected; they are noise to the reader.
+        private static string CleanLog(string text) =>
+            string.IsNullOrEmpty(text) ? text : string.Join("\n", text.Split('\n').Where(l => !l.StartsWith("#< CLIXML") && !l.StartsWith("<Objs ")).Select(l => l.TrimEnd('\r'))).Trim();
 
         private void Run(Action action) => Run(() => { action(); return Task.CompletedTask; });
 
