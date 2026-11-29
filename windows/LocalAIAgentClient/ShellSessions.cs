@@ -85,7 +85,7 @@ namespace LocalAIAgentClient
                 if (Current != local && Current != null) Current.View.Visibility = Visibility.Collapsed;
                 Current = local;
                 if (local != null && local.Loaded) ActivatePage(local);
-                else Notice("正在连接本机后台…", "");
+                else Notice(NoticeKind.Busy, "正在连接本机后台…", "", "正在检测这台电脑上的后台");
                 HostChanged();
             }
         }
@@ -96,10 +96,11 @@ namespace LocalAIAgentClient
             if (closeAfterInstall && !Backend.Installing) { Close(); return; }
             if (closed || remote || !Backend.Installing) return;
             if (Backend.SkippingStart) {
-                Notice(Backend.Registering ? "安装完成后将暂缓启动" : "正在取消下载…", Backend.Log);
+                NoticeWithIcon(NoticeKind.Busy, "download", Backend.Registering ? "安装完成后将暂缓启动" : "正在取消下载…", Backend.Log, null);
                 return;
             }
-            Notice(Backend.Registering ? "正在安装本机后台…" : "正在下载本机后台…", Backend.Log,
+            NoticeWithIcon(NoticeKind.Busy, "download", Backend.Registering ? "正在安装本机后台…" : "正在下载本机后台…", Backend.Log,
+                Backend.Registering ? "即将完成，请稍候" : "首次使用需要下载一次，之后无需重复安装",
                 (Backend.Registering ? "完成安装，暂不启动" : "取消下载", Backend.Cancel),
                 ("切换到远程", () => Switch(true, true)));
             detail.ScrollToEnd();
@@ -126,15 +127,15 @@ namespace LocalAIAgentClient
             }
             connected = null;
             if (local != null) local.Loaded = false;
-            if (Backend.Executable() != null) Notice("本机后台尚未运行", "", ("启动本机后台", StartBackend), ("切换到远程", () => Switch(true, true)));
-            else if (Backend.Attempted) Notice(installError ?? "本机后台尚未安装", Backend.Log, ("重试安装", Install), ("复制安装命令", () => Clipboard.SetText(LocalBackend.Command)));
+            if (Backend.Executable() != null) Notice(NoticeKind.Idle, "本机后台尚未运行", "", "后台已安装，启动后即可使用", ("启动本机后台", StartBackend), ("切换到远程", () => Switch(true, true)));
+            else if (Backend.Attempted) Notice(NoticeKind.Error, installError ?? "本机后台尚未安装", Backend.Log, installError == null ? "需要先安装后台，客户端才能连接这台电脑" : "安装没有完成，可以重试或复制命令手动安装", ("重试安装", Install), ("复制安装命令", () => Clipboard.SetText(LocalBackend.Command)));
             else Install();
         }
 
         private void StartBackend()
         {
             Backend.Start();
-            Notice("正在启动本机后台…", "", ("重新检测", HostChanged));
+            Notice(NoticeKind.Busy, "正在启动本机后台…", "", "启动后会自动连接", ("重新检测", HostChanged));
         }
         private void Install() => Run(async () => {
             installError = null;
@@ -163,7 +164,7 @@ namespace LocalAIAgentClient
             }
             if (response == LocalResponse.Unauthorized) {
                 signing = false; restore = null; p.Loaded = false;
-                if (!remote) Notice("本机认证失败", "续签后后台仍返回 HTTP 401。", ("重新连接", () => { connected = null; HostChanged(); }));
+                if (!remote) Notice(NoticeKind.Error, "本机认证失败", "续签后后台仍返回 HTTP 401。", null, ("重新连接", () => { connected = null; HostChanged(); }));
                 return;
             }
             if (response == LocalResponse.Interrupted && p.LastDocument != null && ShowingPage) {
@@ -175,7 +176,7 @@ namespace LocalAIAgentClient
             }
             if (response == LocalResponse.Failed || response == LocalResponse.Interrupted) {
                 signing = false; p.Loaded = false;
-                if (!remote) Notice("本机页面加载失败", e.WebErrorStatus + " · HTTP " + e.HttpStatusCode, ("重新连接", HostChanged));
+                if (!remote) Notice(NoticeKind.Error, "本机页面加载失败", e.WebErrorStatus + " · HTTP " + e.HttpStatusCode, null, ("重新连接", HostChanged));
                 return;
             }
             if (!Routes.SameOrigin(address, connected.Origin)) return;

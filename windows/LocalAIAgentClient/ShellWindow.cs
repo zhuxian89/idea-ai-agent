@@ -15,20 +15,32 @@ using System.Windows.Shell;
 
 namespace LocalAIAgentClient
 {
+    internal enum NoticeKind { Busy, Idle, Error }
+
     internal sealed partial class ShellWindow : Window
     {
-        private readonly Grid bar = new Grid { Height = 40 };
+        private readonly Grid bar = new Grid { Height = 44 };
         private readonly Grid body = new Grid();
-        private readonly TextBlock navigationError = new TextBlock { Margin = new Thickness(8, 4, 8, 4), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        private readonly TextBlock navigationError = new TextBlock { Padding = new Thickness(16, 8, 16, 8), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, FontSize = 12.5 };
         private readonly StackPanel tabs = new StackPanel { Orientation = Orientation.Horizontal };
-        private readonly StackPanel notice = new StackPanel { MaxWidth = 620, Margin = new Thickness(24), VerticalAlignment = VerticalAlignment.Center };
-        private readonly TextBlock title = new TextBlock { FontSize = 21, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
-        private readonly TextBox detail = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 250, Margin = new Thickness(0,12,0,16), VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        private readonly WrapPanel actions = new WrapPanel();
-        private readonly Button btnLocal, btnRelay, menu;
+        private readonly Grid notice = new Grid();
+        private readonly StackPanel welcome = new StackPanel { MaxWidth = 440, Margin = new Thickness(24, 24, 24, 56), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        private readonly StackPanel status = new StackPanel { MaxWidth = 520, Margin = new Thickness(24, 24, 24, 40), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        private readonly Border statusIcon = new Border { Width = 56, Height = 56, CornerRadius = new CornerRadius(14), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 18) };
+        private readonly TextBlock title = new TextBlock { FontSize = 22, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        private readonly TextBlock hint = new TextBlock { FontSize = 13.5, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
+        private readonly Border busy = new Border { Height = 3, CornerRadius = new CornerRadius(2), Margin = new Thickness(56, 22, 56, 0), ClipToBounds = true };
+        private readonly Border indicator = new Border { Width = 120, CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left, RenderTransform = new TranslateTransform() };
+        private readonly TextBox detail = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 220, MinHeight = 60, Margin = new Thickness(0, 22, 0, 0),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new FontFamily("Cascadia Mono, Consolas, Microsoft YaHei UI"), FontSize = 12, Padding = new Thickness(12, 10, 12, 10),
+            BorderThickness = new Thickness(1) };
+        private readonly StackPanel actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 26, 0, 0) };
+        private readonly Button btnLocal, btnRelay, menu, minimize, maximize;
+        private readonly Border segment = new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(2), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+        private readonly TextBlock brandName = new TextBlock { Text = "Local AI Agent", FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
         private WindowState savedState;
         private bool fullscreen, closeAfterInstall;
-        private string barSignature, noticeChoices;
+        private string barSignature, noticeChoices, themeSignature;
         internal BrowserPage Current;
         internal bool ShowingPage => notice.Visibility != Visibility.Visible;
         private DesktopApp App => DesktopApp.Instance;
@@ -37,36 +49,50 @@ namespace LocalAIAgentClient
         {
             Title = "Local AI Agent"; Width = 1120; Height = 760; MinWidth = 520; MinHeight = 420;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 40, GlassFrameThickness = new Thickness(0),
+            FontFamily = new FontFamily(ShellStyle.TextFont); FontSize = 14;
+            UseLayoutRounding = true; SnapsToDevicePixels = true;
+            Resources.MergedDictionaries.Add(ShellStyle.Styles());
+            var logo = ShellStyle.Logo();
+            if (logo != null) Icon = logo;
+            WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 44, GlassFrameThickness = new Thickness(0, 0, 0, 1),
                 ResizeBorderThickness = SystemParameters.WindowResizeBorderThickness, CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
-            var dock = new DockPanel();
+            ApplyPalette(ShellStyle.SystemDark(), null);
+            var dock = new DockPanel { Name = "Root" };
             DockPanel.SetDock(bar, Dock.Top); dock.Children.Add(bar);
             DockPanel.SetDock(navigationError, Dock.Bottom); dock.Children.Add(navigationError);
-            dock.Children.Add(body); Content = dock;
-            var left = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6,0,4,0) };
-            btnLocal = Button("本机", "切换到本机", () => Switch(false, true));
-            btnRelay = Button("远程", "切换到远程", () => Switch(true, true));
-            left.Children.Add(btnLocal); left.Children.Add(btnRelay);
+            dock.Children.Add(body); Content = dock; root = dock;
+            Res(navigationError, TextBlock.BackgroundProperty, "WarnBg"); Res(navigationError, TextBlock.ForegroundProperty, "WarnText");
+            Res(body, Panel.BackgroundProperty, "Surface"); Res(bar, Panel.BackgroundProperty, "Chrome");
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             bar.ColumnDefinitions.Add(new ColumnDefinition());
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var left = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 0, 8, 0) };
+            if (logo != null) left.Children.Add(new Image { Source = logo, Width = 20, Height = 20, Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center });
+            Res(brandName, TextBlock.ForegroundProperty, "Text"); left.Children.Add(brandName);
+            btnLocal = Segment("本机", "切换到本机", () => Switch(false, true));
+            btnRelay = Segment("远程", "切换到远程", () => Switch(true, true));
+            var pair = new StackPanel { Orientation = Orientation.Horizontal };
+            pair.Children.Add(btnLocal); pair.Children.Add(btnRelay);
+            segment.Child = pair; Res(segment, Border.BackgroundProperty, "SegTrack"); left.Children.Add(segment);
             bar.Children.Add(left);
-            tabs.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(tabs, 1); bar.Children.Add(tabs);
+            tabs.VerticalAlignment = VerticalAlignment.Center; tabs.Margin = new Thickness(4, 0, 0, 0); Grid.SetColumn(tabs, 1); bar.Children.Add(tabs);
             var right = new StackPanel { Orientation = Orientation.Horizontal };
-            menu = Button("⋯", "窗口菜单", ShowMenu);
+            menu = Tool("\uE712", "窗口菜单", ShowMenu); menu.Margin = new Thickness(0, 0, 8, 0);
             right.Children.Add(menu);
-            right.Children.Add(Button("−", "最小化", () => SystemCommands.MinimizeWindow(this)));
-            right.Children.Add(Button("□", "最大化或还原", () => { if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this); else SystemCommands.MaximizeWindow(this); }));
-            right.Children.Add(Button("×", "关闭窗口", Close));
+            minimize = Caption("\uE921", "最小化", false, () => SystemCommands.MinimizeWindow(this));
+            maximize = Caption("\uE922", "最大化或还原", false, () => { if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this); else SystemCommands.MaximizeWindow(this); });
+            right.Children.Add(minimize); right.Children.Add(maximize);
+            right.Children.Add(Caption("\uE8BB", "关闭窗口", true, Close));
             Grid.SetColumn(right, 2); bar.Children.Add(right);
-            notice.Children.Add(title); notice.Children.Add(detail); notice.Children.Add(actions);
+            BuildNotice();
             body.Children.Add(notice); Panel.SetZIndex(notice, 2);
+            StateChanged += (_, __) => OnStateChanged();
             Loaded += (_, __) => Run(() => {
-                SystemEvents.PowerModeChanged += PowerChanged;
+                SystemEvents.PowerModeChanged += PowerChanged; SystemEvents.UserPreferenceChanged += PreferenceChanged;
                 Backend.Changed += HostChanged; Backend.Progress += InstallProgress;
                 if (link != null) Receive(link);
                 else if (File.Exists(ModeFile)) Switch(File.ReadAllText(ModeFile) == "relay", false);
-                else Notice("打开工作台", "", ("本机工作台", () => Switch(false, true)), ("登录远程 Relay", () => Switch(true, true)));
+                else Welcome();
             });
             Activated += (_, __) => App.Recent = this;
             SizeChanged += (_, __) => UpdateBar();
@@ -81,7 +107,7 @@ namespace LocalAIAgentClient
                 }
             };
             Closed += (_, __) => {
-                SystemEvents.PowerModeChanged -= PowerChanged;
+                SystemEvents.PowerModeChanged -= PowerChanged; SystemEvents.UserPreferenceChanged -= PreferenceChanged;
                 closed = true; Backend.Changed -= HostChanged; Backend.Progress -= InstallProgress;
                 foreach (var page in pages.ToArray()) page.Dispose();
                 if (App.Recent == this) App.Recent = App.Windows.OfType<ShellWindow>().FirstOrDefault(w => w != this);
@@ -90,6 +116,35 @@ namespace LocalAIAgentClient
             PreviewKeyDown += (_, e) => {
                 if (!(e.OriginalSource is WebView2)) HandleShortcut(e);
             };
+        }
+
+        private DockPanel root;
+        private bool systemDark = ShellStyle.SystemDark(), busyRunning;
+        private string statusSignature;
+
+        private void Res(FrameworkElement element, DependencyProperty property, string key) => element.SetResourceReference(property, key);
+
+        private void ApplyPalette(bool dark, Color? page)
+        {
+            var p = dark ? ShellStyle.Dark : ShellStyle.Light;
+            var chrome = page ?? p.Chrome; var surface = page ?? p.Surface;
+            var signature = dark + "|" + chrome + "|" + surface;
+            if (signature == themeSignature) return;
+            themeSignature = signature;
+            ShellStyle.Apply(Resources, p, chrome, surface);
+            Res(this, BackgroundProperty, "Surface");
+        }
+
+        private void PreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+        {
+            if (e.Category != UserPreferenceCategory.General) return;
+            Dispatcher.BeginInvoke(new Action(() => { systemDark = ShellStyle.SystemDark(); themeSignature = null; UpdateBar(); }));
+        }
+
+        private void OnStateChanged()
+        {
+            ((TextBlock)maximize.Content).Text = WindowState == WindowState.Maximized ? "" : "";
+            root.Margin = WindowState == WindowState.Maximized && !fullscreen ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
         }
 
         internal void HandleShortcut(KeyEventArgs e)
@@ -109,107 +164,226 @@ namespace LocalAIAgentClient
             Dispatcher.BeginInvoke(new Action(() => Run(action)));
         }
 
-        private Button Button(string text, string label, Action action)
+        private Button Styled(string style, object content, string label, Action action)
         {
-            var b = new Button { Content = text, ToolTip = label, Padding = new Thickness(6,2,6,2), MinWidth = 26, MinHeight = 26,
-                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(1,0,1,0) };
+            var b = new Button { Content = content, ToolTip = label, Style = (Style)FindResource(style), VerticalAlignment = VerticalAlignment.Center };
             AutomationProperties.SetName(b, label);
             WindowChrome.SetIsHitTestVisibleInChrome(b, true); b.Click += (_, __) => Run(action); return b;
         }
 
-        private void PowerChanged(object sender, PowerModeChangedEventArgs e)
+        private TextBlock Glyph(string code, double size)
         {
-            if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(new Action(HostChanged));
+            var g = new TextBlock { Text = code, FontFamily = new FontFamily(ShellStyle.IconFont), FontSize = size };
+            return g;
+        }
+
+        private Button Caption(string code, string label, bool close, Action action)
+        {
+            var b = Styled(close ? "CaptionClose" : "Caption", Glyph(code, 10), label, action);
+            b.VerticalAlignment = VerticalAlignment.Stretch; b.ToolTip = null; return b;
+        }
+        private Button Tool(string code, string label, Action action) => Styled("Tool", Glyph(code, 14), label, action);
+        private Button Segment(string text, string label, Action action) { var b = Styled("Segment", text, label, action); b.FontWeight = FontWeights.Normal; return b; }
+
+        private ContextMenu NewMenu(UIElement target)
+        {
+            var m = new ContextMenu { PlacementTarget = target, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            m.Resources = Resources; return m;
         }
 
         private void ShowMenu()
         {
-            var m = new ContextMenu();
+            var m = NewMenu(menu);
             void Item(string text, string key, Action click) {
                 var item = new MenuItem { Header = text, InputGestureText = key }; item.Click += (_, __) => Run(click); m.Items.Add(item);
             }
             Item("新建窗口", "Ctrl+N", () => App.NewWindow()); Item("刷新", "Ctrl+R", Refresh); Item("页内查找", "Ctrl+F", Find);
             Item("全屏", "F11", Fullscreen); Item("本机", "Ctrl+1", () => Switch(false, true)); Item("远程", "Ctrl+2", () => Switch(true, true));
             Item("取消当前页下载", "", () => Current?.CancelDownloads()); Item("关闭窗口", "Ctrl+W", Close);
-            m.PlacementTarget = menu; m.IsOpen = true;
+            m.IsOpen = true;
         }
 
         private void Fullscreen()
         {
             if (!fullscreen) { savedState = WindowState; WindowState = WindowState.Normal; WindowStyle = WindowStyle.None; WindowState = WindowState.Maximized; }
             else { WindowState = WindowState.Normal; WindowStyle = WindowStyle.SingleBorderWindow; WindowState = savedState; }
-            fullscreen = !fullscreen; bar.Visibility = fullscreen ? Visibility.Collapsed : Visibility.Visible;
+            fullscreen = !fullscreen; bar.Visibility = fullscreen ? Visibility.Collapsed : Visibility.Visible; OnStateChanged();
         }
 
         private void Refresh() { if (Current != null && ShowingPage) Current.Core.Reload(); else Switch(remote, false); }
         private void Find() { if (Current != null && ShowingPage) Run(() => Current.Core.Find.StartAsync(App.Browser.CreateFindOptions())); }
 
+        private void PowerChanged(object sender, PowerModeChangedEventArgs e)
+        {
+            if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(new Action(HostChanged));
+        }
+
         internal void UpdateBar()
         {
             if (btnLocal == null || btnRelay == null || menu == null) return;
+            Color? page = ShowingPage ? Current?.Theme : null;
+            ApplyPalette(page.HasValue ? ShellStyle.IsDark(page.Value) : systemDark, page);
+            segment.Visibility = modeChosen ? Visibility.Visible : Visibility.Collapsed;
+            brandName.Visibility = modeChosen ? Visibility.Collapsed : Visibility.Visible;
             var selected = remote ? btnRelay : btnLocal;
             var status = ShowingPage && Current?.Loaded == true ? "已连接" : "未就绪";
             void ModeButton(Button button, string label, bool active)
             {
-                string state = active ? status : "";
-                if (button.Tag as string == state) return;
-                button.Tag = state;
+                string state = (active ? "on:" : "off:") + (active ? status : "");
+                if (button.Uid == state) return;
+                button.Uid = state; button.Tag = active ? "on" : "off";
                 if (!active) { button.Content = label; return; }
                 var group = new StackPanel { Orientation = Orientation.Horizontal };
                 group.Children.Add(new System.Windows.Shapes.Ellipse {
-                    Width = 7, Height = 7, Margin = new Thickness(0, 0, 5, 0),
-                    Fill = status == "已连接" ? Brushes.SeaGreen : Brushes.DarkGoldenrod
+                    Width = 7, Height = 7, Margin = new Thickness(0, 1, 6, 0),
+                    Fill = new SolidColorBrush(status == "已连接" ? Color.FromRgb(0x2E, 0x9E, 0x6B) : Color.FromRgb(0xC5, 0x8B, 0x1B))
                 });
                 group.Children.Add(new TextBlock { Text = label });
                 button.Content = group;
             }
-            ModeButton(btnLocal, "本机", modeChosen && !remote); ModeButton(btnRelay, "远程", remote);
+            ModeButton(btnLocal, "本机", modeChosen && !remote); ModeButton(btnRelay, "远程", modeChosen && remote);
             AutomationProperties.SetName(btnLocal, remote ? "本机" : "本机，" + status);
             AutomationProperties.SetName(btnRelay, remote ? "远程，" + status : "远程");
             selected.ToolTip = status;
-            btnLocal.FontWeight = !remote ? FontWeights.Bold : FontWeights.Normal;
-            btnRelay.FontWeight = remote ? FontWeights.Bold : FontWeights.Normal;
-            var bg = Current?.Theme ?? SystemColors.ControlColor; bar.Background = new SolidColorBrush(bg);
+            btnLocal.FontWeight = modeChosen && !remote ? FontWeights.SemiBold : FontWeights.Normal;
+            btnRelay.FontWeight = modeChosen && remote ? FontWeights.SemiBold : FontWeights.Normal;
             if (!remote) { tabs.Children.Clear(); tabs.Visibility = Visibility.Collapsed; barSignature = null; return; }
             tabs.Visibility = Visibility.Visible;
-            var count = Math.Max(1, (int)((ActualWidth - 335) / 128));
+            var count = Math.Max(1, (int)((ActualWidth - 424) / 146));
+            var labelWidth = ActualWidth < 700 ? 64 : 96;
             var visible = nodes.Take(count).ToList();
             if (Current?.Node != null && !visible.Contains(Current) && visible.Count > 0) visible[visible.Count-1] = Current;
-            var sig = string.Join("|", nodes.Select(p => p.Profile)) + ":" + Current?.Profile + ":" + count;
+            var sig = string.Join("|", nodes.Select(p => p.Profile)) + ":" + Current?.Profile + ":" + count + ":" + labelWidth;
             if (sig == barSignature) return;
             barSignature = sig; tabs.Children.Clear();
             foreach (var p in visible) {
                 var label = p.Label + " · " + App.Accounts.Find(p.Account)?.email;
-                var select = Button(p.Label, label, () => ActivatePage(p));
-                select.MaxWidth = 96;
-                select.Content = new TextBlock { Text = p.Label, TextTrimming = TextTrimming.CharacterEllipsis };
-                if (Current == p) { select.FontWeight = FontWeights.Bold; AutomationProperties.SetItemStatus(select, "已选中"); }
-                tabs.Children.Add(select); tabs.Children.Add(Button("×", "关闭 " + label, () => CloseNode(p)));
+                var active = Current == p;
+                var text = new TextBlock { Text = p.Label, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = labelWidth };
+                var select = Styled("TabLabel", text, label, () => ActivatePage(p));
+                var close = Styled("TabClose", Glyph("", 9), "关闭 " + label, () => CloseNode(p));
+                select.Tag = close.Tag = active ? "on" : "off";
+                if (active) { select.FontWeight = FontWeights.SemiBold; AutomationProperties.SetItemStatus(select, "已选中"); }
+                tabs.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 4, 0), Children = { select, close } });
             }
             if (nodes.Count > visible.Count) {
                 Button more = null;
-                more = Button("⌄", "更多节点", () => {
-                    var m = new ContextMenu { PlacementTarget = more };
+                more = Tool("", "更多节点", () => {
+                    var m = NewMenu(more);
                     foreach (var p in nodes.Except(visible)) {
                         var item = new MenuItem { Header = p.Label + " · " + App.Accounts.Find(p.Account)?.email };
                         item.Click += (_s, _e) => Run(() => ActivatePage(p)); m.Items.Add(item);
                     } m.IsOpen = true;
                 }); tabs.Children.Add(more);
             }
-            tabs.Children.Add(Button("＋", "添加节点或账号", SelectAccount));
+            tabs.Children.Add(Tool("", "添加节点或账号", SelectAccount));
         }
 
-        private void Notice(string heading, string text, params (string label, Action action)[] choices)
+        // ---- first-run and status pages ----
+
+        private FrameworkElement Choice(string icon, string heading, string text, bool primary, Action action)
+        {
+            var tile = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Center,
+                Child = ShellStyle.Icon(icon, 20, primary ? "Accent" : "Sub") };
+            Res(tile, Border.BackgroundProperty, primary ? "Tint" : "Chrome");
+            var head = new TextBlock { Text = heading, FontSize = 16, FontWeight = FontWeights.SemiBold };
+            var sub = new TextBlock { Text = text, FontSize = 13, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap };
+            Res(sub, TextBlock.ForegroundProperty, "Sub");
+            var texts = new StackPanel { Margin = new Thickness(14, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, Children = { head, sub } };
+            var arrow = ShellStyle.Icon("arrow", 15, "Sub"); arrow.VerticalAlignment = VerticalAlignment.Center;
+            var grid = new Grid { ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
+            Grid.SetColumn(texts, 1); Grid.SetColumn(arrow, 2);
+            grid.Children.Add(tile); grid.Children.Add(texts); grid.Children.Add(arrow);
+            var button = Styled("Choice", grid, heading, action);
+            button.VerticalAlignment = VerticalAlignment.Stretch; button.ToolTip = null;
+            return button;
+        }
+
+        private void BuildNotice()
+        {
+            var logo = ShellStyle.Logo();
+            if (logo != null) welcome.Children.Add(new Image { Source = logo, Width = 72, Height = 72, Margin = new Thickness(0, 0, 0, 14), HorizontalAlignment = HorizontalAlignment.Center });
+            var heading = new TextBlock { Text = "打开工作台", FontSize = 30, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
+            var lead = new TextBlock { Text = "选择要连接的设备", FontSize = 14, Margin = new Thickness(0, 8, 0, 28), HorizontalAlignment = HorizontalAlignment.Center };
+            Res(heading, TextBlock.ForegroundProperty, "Text"); Res(lead, TextBlock.ForegroundProperty, "Sub");
+            welcome.Children.Add(heading); welcome.Children.Add(lead);
+            var divider = new Border { Height = 1 }; Res(divider, Border.BackgroundProperty, "Line");
+            var list = new StackPanel {
+                Children = {
+                    Choice("monitor", "本机工作台", "使用这台电脑上的项目和 Agent", true, () => Switch(false, true)),
+                    divider,
+                    Choice("network", "远程工作台", "登录 Relay，连接其他设备", false, () => Switch(true, true))
+                }
+            };
+            var card = new Border { CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), ClipToBounds = true, Child = list };
+            Res(card, Border.BackgroundProperty, "Paper"); Res(card, Border.BorderBrushProperty, "Line");
+            welcome.Children.Add(card);
+
+            Res(title, TextBlock.ForegroundProperty, "Text"); Res(hint, TextBlock.ForegroundProperty, "Sub");
+            Res(busy, Border.BackgroundProperty, "Line"); Res(indicator, Border.BackgroundProperty, "Accent");
+            busy.Child = indicator;
+            Res(detail, TextBox.BackgroundProperty, "Log"); Res(detail, TextBox.ForegroundProperty, "Text"); Res(detail, TextBox.BorderBrushProperty, "Line");
+            Res(detail, TextBox.CaretBrushProperty, "Text");
+            status.Children.Add(statusIcon); status.Children.Add(title); status.Children.Add(hint); status.Children.Add(busy);
+            status.Children.Add(detail); status.Children.Add(actions);
+            notice.Children.Add(welcome); notice.Children.Add(status);
+            welcome.Visibility = status.Visibility = Visibility.Collapsed;
+            notice.Visibility = Visibility.Collapsed;
+        }
+
+        private void Welcome()
         {
             if (Current != null) Current.View.Visibility = Visibility.Collapsed;
             navigationError.Visibility = Visibility.Collapsed;
-            notice.Visibility = Visibility.Visible; title.Text = heading; detail.Text = text;
+            SetBusy(false); status.Visibility = Visibility.Collapsed;
+            welcome.Visibility = Visibility.Visible; notice.Visibility = Visibility.Visible;
+            UpdateBar();
+        }
+
+        private void SetBusy(bool on)
+        {
+            busy.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            if (on == busyRunning) return;
+            busyRunning = on;
+            var move = (TranslateTransform)indicator.RenderTransform;
+            if (!on) { move.BeginAnimation(TranslateTransform.XProperty, null); return; }
+            var animation = new System.Windows.Media.Animation.DoubleAnimation(-120, 420, new Duration(TimeSpan.FromSeconds(1.5))) {
+                RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
+                EasingFunction = new System.Windows.Media.Animation.SineEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut }
+            };
+            move.BeginAnimation(TranslateTransform.XProperty, animation);
+        }
+
+        private void Notice(NoticeKind kind, string heading, string text, string note, params (string label, Action action)[] choices) =>
+            NoticeWithIcon(kind, null, heading, text, note, choices);
+
+        private void NoticeWithIcon(NoticeKind kind, string icon, string heading, string text, string note, params (string label, Action action)[] choices)
+        {
+            if (Current != null) Current.View.Visibility = Visibility.Collapsed;
+            navigationError.Visibility = Visibility.Collapsed;
+            welcome.Visibility = Visibility.Collapsed; status.Visibility = Visibility.Visible; notice.Visibility = Visibility.Visible;
+            title.Text = heading; detail.Text = text; hint.Text = note ?? "";
+            hint.Visibility = string.IsNullOrEmpty(note) ? Visibility.Collapsed : Visibility.Visible;
             detail.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
-            var labels = string.Join("|", choices.Select(c => c.label));
+            SetBusy(kind == NoticeKind.Busy);
+            icon = icon ?? (kind == NoticeKind.Busy ? "monitor" : kind == NoticeKind.Idle ? "power" : "alert");
+            var error = kind == NoticeKind.Error;
+            var iconSignature = icon + "|" + error;
+            if (statusSignature != iconSignature) {
+                statusSignature = iconSignature;
+                statusIcon.Child = ShellStyle.Icon(icon, 26, error ? "WarnText" : "Accent");
+                Res(statusIcon, Border.BackgroundProperty, error ? "WarnBg" : "Tint");
+            }
+            var labels = string.Join("|", choices.Select(c => c.label)) + "|" + kind;
             if (noticeChoices != labels) {
                 noticeChoices = labels;
                 actions.Children.Clear();
-                foreach (var choice in choices) actions.Children.Add(Button(choice.label, choice.label, choice.action));
+                for (var i = 0; i < choices.Length; i++) {
+                    var choice = choices[i];
+                    var b = Styled(i == 0 && kind != NoticeKind.Busy ? "Primary" : "Secondary", choice.label, choice.label, choice.action);
+                    b.ToolTip = null; if (i > 0) b.Margin = new Thickness(10, 0, 0, 0);
+                    actions.Children.Add(b);
+                }
             }
             UpdateBar();
         }
