@@ -1089,3 +1089,16 @@ R9 的 `LocalBackend.Install()` 在工作目录创建成功后才进入安装状
 | 最终包 | 在隔离 Wine 注册表设置依赖检测用的版本值，再执行新装、覆盖及卸载。装出内容与 ZIP 的 5 个有效载荷文件逐字节相同，HKCU 协议与开始菜单快捷方式随卸载清除。核对附件 SHA-256、程序集 0.1.0、9 个内嵌图标尺寸，以及内嵌脚本和桥接与源码逐字节一致。 |
 
 证据在 `build/windows-client/` 下的 `package.log`、`contracts.log`、`mac-tests.log`、`typecheck.log`、`web-tests.log`、`asset-routing.log`、`install-tests.log` 和 `final-package-verification.log`。Windows 实测脚本已做语法解析，实际 WebView2、PowerShell 5.1、登录自启、双账号十节点及系统桌面交互按作者安排验收。
+
+## Windows 客户端 0.1.1 界面重做
+
+0.1.0 的外壳没有做样式（默认灰色按钮、重复的「本机 / 远程」、状态页是裸控件），发布前也没有看过真实窗口。0.1.1 重做如下，源码在 `windows/LocalAIAgentClient/ShellStyle.cs`（调色板、控件模板、矢量图标）与 `ShellWindow.cs`：
+
+- 首屏居中，选定设备前不显示标题栏切换。选定后标题栏出现分段切换、状态点、节点标签与菜单。窗口按钮为 Segoe Fluent 图标，关闭按钮悬停为红色。
+- 后台未运行、下载安装、安装失败、认证失败等状态页带图标、进度条、等宽日志框和主次按钮。安装失败直接显示原始错误，并过滤 PowerShell 的 CLIXML 进度行。
+- 浅色与深色跟随系统，页面上报主题色时标题栏取页面色。最大化时补偿缩放边框。
+
+验证：`dotnet build -warnaserror` 0 警告 0 错误。`package.py` 重跑 kanban 全包与 race 旧库迁移测试后生成安装器。分支推送触发 `.github/workflows/windows-client-visual.yml`，在 Windows Server 2025 运行器上保存 18 张整屏截图（首屏浅色、深色、窄窗、最大化，后台未运行，安装失败，下载中，远程登录页，已连接，窗口菜单），并对草稿 Release 中的最终 `setup.exe` 校验 SHA-256、静默安装、5 个文件与版本、`localaiagent://` 注册，用已安装的 exe 再截图并跑 `verify-local-session.py`，最后卸载。两个任务均通过。公开下载与本地成品逐字节一致，SHA-256 `284624cf…c4c88`。
+
+未覆盖：远程模式下多个节点标签的真实外观（需要 Relay 账号）、物理机 DPI 缩放与多显示器、登录自启。0.1.0 Release 元数据快照在 `build/reports/windows-client-v0.1.0-release-snapshot.json`，Git 标签保留。
+

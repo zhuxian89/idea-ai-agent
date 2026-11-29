@@ -5,7 +5,7 @@
 
 - 独立后台 `0.1.73` 已正式发布并成为默认安装版本。六平台共 24 个公开附件已验证，IDEA 插件 `v0.1.27` 仍为 Latest。[正式版](https://github.com/zhuxian89/idea-ai-agent/releases/tag/standalone-v0.1.73) · [发布记录](standalone-backend-implementation.md#0173-正式发布)
 
-- Windows x64 客户端 0.1.0 试用版已发布，公开附件为 EXE 安装器。GitHub Windows 运行器已使用最终安装器验证 PowerShell 5.1 下的后台下载、安装和登录任务注册。Windows 10、11 桌面交互与实际登录自启由作者验收。[下载 EXE](https://github.com/zhuxian89/idea-ai-agent/releases/download/windows-client-v0.1.0/LocalAIAgentClient-0.1.0-windows-x64-setup.exe) · [试用包与验证记录](standalone-backend-implementation.md#windows-x64-客户端第二轮最终交付)
+- Windows x64 客户端 0.1.1 试用版已发布（重做外壳界面，0.1.0 因界面粗糙已下架），公开附件为 EXE 安装器。GitHub Windows 运行器用最终安装器完成静默安装、版本与协议注册核对、整屏真实窗口截图、本机会话回归和卸载。后台下载安装沿用 0.1.0 的 5.1 验证。Windows 真机的登录自启与多节点远程标签仍由作者验收。[下载 EXE](https://github.com/zhuxian89/idea-ai-agent/releases/download/windows-client-v0.1.1/LocalAIAgentClient-0.1.1-windows-x64-setup.exe) · [界面重做与验证记录](standalone-backend-implementation.md#windows-客户端-011-界面重做)
 
 - 本机已安装 `0.1.72-local.2`。同一任务从需求理解交给会议或快速模式后，侧栏保留一行。桌面 Chrome 和手机视口 WebKit 均已用本机已有任务验证打开会议、回看确认稿与对话、返回会议。[本机验证](../../../build/reports/standalone-0.1.72-local.2-live-upgrade/live-row.log)
 
