@@ -1,4 +1,4 @@
-# Launches the real client in isolated data directories and saves full-screen PNGs of each state.
+﻿# Launches the real client in isolated data directories and saves full-screen PNGs of each state.
 # Run in a Windows PowerShell 5.1 desktop session: capture-screens.ps1 -Exe <LocalAIAgentClient.exe> -Out <dir>
 param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Out)
 $ErrorActionPreference = 'Stop'
