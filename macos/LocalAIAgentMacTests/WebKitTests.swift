@@ -278,6 +278,8 @@ final class WebKitTests: XCTestCase {
                 controller.mode == .relay && controller.connectionState == .connected &&
                     controller.webView.url == login && controller.webView.title == "Relay login"
             }
+            let userAgent = try await controller.webView.evaluateJavaScript("navigator.userAgent") as? String
+            XCTAssertTrue(try XCTUnwrap(userAgent).components(separatedBy: " ").contains("LocalAIAgentApp/\(MacBridge.version)"))
 
             controller.selectModeSegment(0)
             try await self.until("local page after Relay login") { controller.connectionState != .connecting }
@@ -299,6 +301,8 @@ final class WebKitTests: XCTestCase {
             _ = try await localView.evaluateJavaScript("document.getElementById('editor').value = 'local draft'")
             controller.selectModeSegment(1)
             let node = AppleShell.relayBaseURL.appendingPathComponent("n/1/")
+            let tab = self.addTestNode("1", account: "account", to: controller)
+            controller.selectNode(tab.node)
             let relayView = controller.webView
             relayView.loadSimulatedRequest(URLRequest(url: node), responseHTML: "<title>Node 1</title><textarea></textarea>")
             try await self.until("node 1 open") { relayView.title == "Node 1" && controller.connectionState == .connected }
@@ -324,34 +328,123 @@ final class WebKitTests: XCTestCase {
     }
 
     @MainActor
-    func testNodePickerOpensRelayListAndModeSwitchKeepsTheNewNode() async throws {
+    func testTenNodesFitOneToolbarAndOverflowKeepsTheSelectedNode() async throws {
         try await withFixture { _, controller in
             controller.showWindow(nil)
             controller.selectModeSegment(1)
-            let node = AppleShell.relayBaseURL.appendingPathComponent("n/1/")
-            controller.webView.loadSimulatedRequest(URLRequest(url: node), responseHTML: "<title>Node 1</title>")
-            try await self.until("node 1 open") { controller.webView.title == "Node 1" && controller.connectionState == .connected }
-
-            let toolbar = try XCTUnwrap(controller.window?.toolbar)
-            let stack = try XCTUnwrap(toolbar.items.first?.view as? NSStackView)
-            let button = try XCTUnwrap(stack.arrangedSubviews.compactMap { $0 as? NSButton }.first { $0.title == "切换节点" })
-            controller.window?.contentView?.superview?.layoutSubtreeIfNeeded()
-            XCTAssertTrue(button.window === controller.window)
-            XCTAssertFalse(button.isHidden)
-            XCTAssertGreaterThan(button.visibleRect.width, 0)
-            button.performClick(nil)
-            XCTAssertEqual(controller.requestedURL, MacWindowController.relayNodes)
-
-            let secondNode = AppleShell.relayBaseURL.appendingPathComponent("n/2/")
-            controller.webView.loadSimulatedRequest(URLRequest(url: secondNode), responseHTML: "<title>Node 2</title>")
-            try await self.until("node 2 open") { controller.webView.title == "Node 2" && controller.connectionState == .connected }
-            controller.selectModeSegment(0)
-            XCTAssertTrue(button.isHidden)
-            controller.selectModeSegment(1)
-            XCTAssertEqual(controller.webView.url, secondNode)
-            XCTAssertEqual(controller.webView.title, "Node 2")
-            XCTAssertFalse(button.isHidden)
+            let tabs = (1...10).map { self.addTestNode(String($0), account: "work", to: controller, name: "节点 \($0)") }
+            let last = try XCTUnwrap(tabs.last)
+            controller.selectNode(last.node)
+            let window = try XCTUnwrap(controller.window)
+            func buttons() -> [NSButton] {
+                func all(_ v: NSView) -> [NSButton] { (v as? NSButton).map { [$0] } ?? v.subviews.flatMap(all) }
+                window.contentView?.superview?.layoutSubtreeIfNeeded()
+                return all(controller.relayBar).filter { !$0.isHiddenOrHasHiddenAncestor && $0.visibleRect.width > 0 && $0.window === window }
+            }
+            for width in [1500, 560] {
+                window.setFrame(NSRect(x: 0, y: 50, width: width, height: 600), display: true)
+                controller.updateRelayBar()
+                try await self.until("toolbar attached at \(width)") { buttons().contains { $0.toolTip == "添加节点" } }
+                let items = buttons()
+                let selected = try XCTUnwrap(items.first { $0.title == "节点 10" })
+                let plus = try XCTUnwrap(items.first { $0.toolTip == "添加节点" })
+                let y = selected.convert(selected.bounds, to: nil).midY
+                XCTAssertLessThan(abs(y - plus.convert(plus.bounds, to: nil).midY), 4)
+                let modes = try XCTUnwrap(controller.modeSegmentControl)
+                XCTAssertLessThan(abs(y - modes.convert(modes.bounds, to: nil).midY), 3)
+                XCTAssertEqual(items.contains { $0.title == "更多" }, width == 560)
+                if width == 1500 { XCTAssertEqual(items.filter { $0.toolTip?.hasPrefix("关闭") == true }.count, 10) }
+            }
+            let menu = controller.relayBar.overflowMenu()
+            let hidden = try XCTUnwrap(menu.items.first?.representedObject as? RelayNode)
+            menu.performActionForItem(at: 0)
+            XCTAssertEqual(controller.page.node, hidden)
+            XCTAssertTrue(buttons().contains { $0.toolTip?.hasSuffix(" · " + hidden.id) == true })
+            controller.selectNode(tabs[1].node)
+            controller.selectNode(tabs[4].node)
+            controller.closeNode(tabs[4].node)
+            XCTAssertTrue(controller.page === tabs[1].page)
+            for _ in 0..<3 {
+                controller.selectModeSegment(0)
+                XCTAssertFalse(window.toolbar?.items.contains { $0.view === controller.relayBar } == true)
+                XCTAssertFalse(window.titlebarAccessoryViewControllers.contains { controller.relayBar.isDescendant(of: $0.view) })
+                XCTAssertNil(controller.relayBar.window)
+                controller.selectModeSegment(1)
+                XCTAssertTrue(controller.relayBar.window === window)
+            }
+            XCTAssertTrue(controller.page === tabs[1].page)
+            let plus = try XCTUnwrap(buttons().first { $0.toolTip == "添加节点" })
+            plus.performClick(nil)
+            XCTAssertNil(controller.page.node)
+            XCTAssertEqual(controller.requestedURL?.path, "/login")
         }
+    }
+
+    @MainActor
+    func testSameNodeIDInTwoAccountsHasSeparateWebStorageAndDrafts() async throws {
+        try await withFixture { _, controller in
+            controller.selectModeSegment(1)
+            let first = self.addTestNode("same-id", account: "work", to: controller)
+            let second = self.addTestNode("same-id", account: "personal", to: controller)
+            let url = MacWindowController.relayNodes.deletingLastPathComponent().appendingPathComponent("n/same-id/p/project/")
+            for tab in [first, second] {
+                controller.selectNode(tab.node)
+                tab.page.webView.loadSimulatedRequest(URLRequest(url: url), responseHTML: "<title>Same node</title><textarea></textarea>")
+                try await self.until { tab.page.state == .connected && tab.page.webView.title == "Same node" }
+                let previous = try await tab.page.webView.evaluateJavaScript("localStorage.getItem('same-key')") as? String
+                XCTAssertNil(previous)
+                _ = try await tab.page.webView.callAsyncJavaScript("localStorage.setItem('same-key', marker); document.querySelector('textarea').value = marker; history.replaceState({}, '', '?session=' + marker);", arguments: ["marker": tab.account.id], in: nil, contentWorld: .page)
+            }
+            for _ in 0..<3 {
+                for tab in [first, second] {
+                    controller.selectNode(tab.node)
+                    let markers = try await controller.webView.evaluateJavaScript("[localStorage.getItem('same-key'),document.querySelector('textarea').value,location.search]") as? [String]
+                    XCTAssertEqual(markers, [tab.account.id, tab.account.id, "?session=" + tab.account.id])
+                }
+            }
+            let other = url.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("other/")
+            XCTAssertTrue(first.page.interceptRelayURL(other))
+            XCTAssertTrue(controller.page === second.page)
+        }
+    }
+
+    @MainActor
+    func testRenewalReachesOnlyNodesOfTheSignedInAccount() async throws {
+        let profiles = RelayProfiles(persistent: false)
+        let domain = try XCTUnwrap(AppleShell.relayBaseURL.host)
+        func cookie(_ value: String, days: Int) throws -> HTTPCookie {
+            try XCTUnwrap(HTTPCookie(properties: [.name: "mindfs_cloud_session", .value: value, .domain: domain,
+                .path: "/", .secure: "TRUE", HTTPCookiePropertyKey("HttpOnly"): "TRUE",
+                .expires: Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970) + Double(days * 86400))]))
+        }
+        let work = RelayAccount(id: "work", email: "work@example.test")
+        let personal = RelayAccount(id: "personal", email: "personal@example.test")
+        try await profiles.remember(work, cookie: cookie("work-session", days: 1))
+        try await profiles.remember(personal, cookie: cookie("personal-session", days: 2))
+        let a = try await profiles.authenticatedStore(for: RelayNode(accountID: work.id, id: "A"))
+        let b = try await profiles.authenticatedStore(for: RelayNode(accountID: work.id, id: "B"))
+        let other = try await profiles.authenticatedStore(for: RelayNode(accountID: personal.id, id: "A"))
+        let renewed = try cookie("work-session", days: 30)
+        try await profiles.renew(renewed, for: work)
+        try await profiles.renew(try cookie("old-token", days: 31), for: work)
+        let first = await RelayProfiles.session(in: a), second = await RelayProfiles.session(in: b)
+        let separate = await RelayProfiles.session(in: other)
+        XCTAssertEqual(first?.expiresDate, renewed.expiresDate)
+        XCTAssertEqual(second?.expiresDate, renewed.expiresDate)
+        XCTAssertEqual(first?.value, "work-session")
+        XCTAssertEqual(separate?.value, "personal-session")
+        XCTAssertNotEqual(separate?.expiresDate, renewed.expiresDate)
+    }
+
+    @MainActor
+    private func addTestNode(_ id: String, account: String, to controller: MacWindowController, name: String = "Mac mini") -> RelayTab {
+        let key = RelayNode(accountID: account, id: id)
+        let page = MacModePage(mode: .relay, dataStore: controller.profiles.store(accountID: account, nodeID: id))
+        let account = RelayAccount(id: account, email: account + "@example.test")
+        page.bind(to: key, account: account)
+        let tab = RelayTab(node: key, account: account, name: name, page: page)
+        controller.relayTabs.append(tab)
+        return tab
     }
 
     @MainActor
@@ -381,7 +474,7 @@ final class WebKitTests: XCTestCase {
             XCTAssertEqual(controller.connectionState, .connected)
             XCTAssertEqual(controller.connectionStatusText, "本机 · 已连接")
             let toolbarItems = controller.window?.toolbar?.items.map(\.itemIdentifier.rawValue) ?? []
-            XCTAssertEqual(toolbarItems, ["modeSwitcher"])
+            XCTAssertEqual(toolbarItems, ["modeSwitcher", NSToolbarItem.Identifier.flexibleSpace.rawValue])
             XCTAssertEqual(controller.modeSegmentControl?.toolTip(forSegment: 0), "本机 · 已连接（⌘⇧1 切换）")
             XCTAssertEqual(controller.modeSegmentControl?.image(forSegment: 0)?.accessibilityDescription, "本机 · 已连接")
             XCTAssertEqual(controller.modeSegmentControl?.toolTip(forSegment: 1), "切换到远程 Relay（⌘⇧2）")

@@ -217,8 +217,6 @@ test("staging a Git file refreshes its status and directory without reloading hi
     window.git.handleGitStageItem("a", {
       path: "file.ts",
       status: "M",
-      additions: 1,
-      deletions: 0,
     }),
   );
   await expect(page.getByTestId("branch")).toHaveText("a");

@@ -1,11 +1,9 @@
 package gitview
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,21 +24,6 @@ func (r repoContext) statusItems(ctx context.Context) ([]StatusItem, error) {
 		return nil, err
 	}
 
-	// Batch fetch numstat for all tracked files in one call
-	trackedItems := make([]porcelainItem, 0)
-	for _, item := range rawItems {
-		if item.Status != "??" {
-			trackedItems = append(trackedItems, item)
-		}
-	}
-	numstatCache := make(map[string][2]int) // repoPath -> [additions, deletions]
-	if len(trackedItems) > 0 {
-		numstatCache, err = r.batchNumstat(ctx, trackedItems)
-		if err != nil {
-			return nil, err
-		}
-	}
-
 	items := make([]StatusItem, 0, len(rawItems))
 	for _, item := range rawItems {
 		path := r.fromRepoPath(item.Path)
@@ -53,35 +36,22 @@ func (r repoContext) statusItems(ctx context.Context) ([]StatusItem, error) {
 		}
 		oldPath := r.fromRepoPath(item.OldPath)
 
-		var additions, deletions int
 		isDir := false
 		if item.Status == "??" {
 			target := filepath.Join(r.rootPath, filepath.FromSlash(path))
-			if info, err := os.Stat(target); err == nil && info.IsDir() {
-				isDir = true
-			} else {
-				lines, err := countFileLines(target)
-				if err != nil {
-					continue
-				}
-				additions = lines
+			info, err := os.Stat(target)
+			if err != nil {
+				continue
 			}
-		} else {
-			repoPath := r.toRepoPath(path)
-			if stats, ok := numstatCache[repoPath]; ok {
-				additions = stats[0]
-				deletions = stats[1]
-			}
+			isDir = info.IsDir()
 		}
 
 		items = append(items, StatusItem{
-			Path:      path,
-			OldPath:   oldPath,
-			Status:    item.Status,
-			Staged:    item.Staged,
-			Additions: additions,
-			Deletions: deletions,
-			IsDir:     isDir,
+			Path:    path,
+			OldPath: oldPath,
+			Status:  item.Status,
+			Staged:  item.Staged,
+			IsDir:   isDir,
 		})
 	}
 	return items, nil
@@ -94,63 +64,6 @@ func shouldIgnoreStatusPath(path string) bool {
 		}
 	}
 	return false
-}
-
-// batchNumstat fetches line stats for all items with one cached and one worktree git call.
-func (r repoContext) batchNumstat(ctx context.Context, items []porcelainItem) (map[string][2]int, error) {
-	result := make(map[string][2]int)
-	if len(items) == 0 {
-		return result, nil
-	}
-
-	cachedOutput, err := r.batchNumstatHelper(ctx, true, items)
-	if err != nil {
-		return nil, err
-	}
-	parseBatchNumstat(cachedOutput, result)
-
-	workOutput, err := r.batchNumstatHelper(ctx, false, items)
-	if err != nil {
-		return nil, err
-	}
-	parseBatchNumstat(workOutput, result)
-
-	return result, nil
-}
-
-func (r repoContext) batchNumstatHelper(ctx context.Context, cached bool, items []porcelainItem) (string, error) {
-	args := []string{"diff", "--numstat"}
-	if cached {
-		args = append(args, "--cached")
-	}
-	args = append(args, "--")
-	for _, item := range items {
-		repoPath := r.toRepoPath(r.fromRepoPath(item.Path))
-		args = append(args, repoPath)
-	}
-	return runGit(ctx, r.repoRoot, args...)
-}
-
-func parseBatchNumstat(output string, result map[string][2]int) {
-	scanner := bufio.NewScanner(strings.NewReader(output))
-	for scanner.Scan() {
-		fields := strings.Split(scanner.Text(), "\t")
-		if len(fields) < 3 {
-			continue
-		}
-		var add, del int
-		if fields[0] != "-" {
-			fmt.Sscanf(fields[0], "%d", &add)
-		}
-		if fields[1] != "-" {
-			fmt.Sscanf(fields[1], "%d", &del)
-		}
-		path := fields[2]
-		stats := result[path]
-		stats[0] += add
-		stats[1] += del
-		result[path] = stats
-	}
 }
 
 func (r repoContext) diffContent(ctx context.Context, item StatusItem) (string, error) {
@@ -219,10 +132,6 @@ func (r repoContext) diffBetweenCommits(ctx context.Context, base, target, relPa
 	if err != nil {
 		return DiffResult{}, err
 	}
-	stats, err := r.numstatBetween(ctx, base, target)
-	if err != nil {
-		return DiffResult{}, err
-	}
 	var matched *porcelainItem
 	for i := range files {
 		if files[i].Path == repoPath || files[i].OldPath == repoPath {
@@ -238,14 +147,11 @@ func (r repoContext) diffBetweenCommits(ctx context.Context, base, target, relPa
 		return DiffResult{}, err
 	}
 	content := decodeGitDiffOutput(contentBytes, filepath.Ext(matched.Path))
-	stat := stats[matched.Path]
 	return DiffResult{
-		Path:      r.fromRepoPath(matched.Path),
-		OldPath:   r.fromRepoPath(matched.OldPath),
-		Status:    matched.Status,
-		Additions: stat[0],
-		Deletions: stat[1],
-		Content:   content,
+		Path:    r.fromRepoPath(matched.Path),
+		OldPath: r.fromRepoPath(matched.OldPath),
+		Status:  matched.Status,
+		Content: content,
 	}, nil
 }
 
@@ -358,43 +264,6 @@ func parseNameStatusZ(output string) []porcelainItem {
 		}
 	}
 	return items
-}
-
-func (r repoContext) commitNumstat(ctx context.Context, commit string) (map[string][2]int, error) {
-	output, err := runGit(ctx, r.repoRoot, "diff-tree", "--root", "--no-commit-id", "--numstat", "-r", "-M", commit)
-	if err != nil {
-		return nil, err
-	}
-	return parseNumstat(output)
-}
-
-func (r repoContext) numstatBetween(ctx context.Context, base, target string) (map[string][2]int, error) {
-	output, err := runGit(ctx, r.repoRoot, "diff", "--numstat", "-M", base, target)
-	if err != nil {
-		return nil, err
-	}
-	return parseNumstat(output)
-}
-
-func parseNumstat(output string) (map[string][2]int, error) {
-	result := make(map[string][2]int)
-	scanner := bufio.NewScanner(strings.NewReader(output))
-	for scanner.Scan() {
-		fields := strings.Split(scanner.Text(), "\t")
-		if len(fields) < 3 {
-			continue
-		}
-		var add, del int
-		if fields[0] != "-" {
-			fmt.Sscanf(fields[0], "%d", &add)
-		}
-		if fields[1] != "-" {
-			fmt.Sscanf(fields[1], "%d", &del)
-		}
-		path := fields[len(fields)-1]
-		result[path] = [2]int{add, del}
-	}
-	return result, scanner.Err()
 }
 
 func (r repoContext) toRepoPath(rootRelativePath string) string {
@@ -512,19 +381,4 @@ func diffAgainstEmptyFile(ctx context.Context, repoRoot, targetPath string) (str
 		return "", formatGitError(err, out)
 	}
 	return decodeGitDiffOutput(out, filepath.Ext(targetPath)), nil
-}
-
-func countFileLines(path string) (int, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return 0, err
-	}
-	if len(data) == 0 {
-		return 0, nil
-	}
-	count := bytes.Count(data, []byte{'\n'})
-	if data[len(data)-1] != '\n' {
-		count += 1
-	}
-	return count, nil
 }

@@ -34,15 +34,6 @@ function renderStatusColor(status: string): string {
   }
 }
 
-function renderLineStat(value: number, prefix: "+" | "-"): React.ReactNode {
-  const color = prefix === "+" ? "#15803d" : "#b91c1c";
-  return (
-    <span style={{ color, fontVariantNumeric: "tabular-nums" }}>
-      {prefix}{value}
-    </span>
-  );
-}
-
 function formatCommitTime(value: string, justNow: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
@@ -207,10 +198,6 @@ export function GitHistoryPanel({
                         </span>
                         <span style={{ flex: 1, minWidth: 0, fontSize: "12px", color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {file.path}
-                        </span>
-                        <span style={{ display: "inline-flex", alignItems: "center", gap: compact ? "4px" : "8px", fontSize: "11px", color: "var(--text-secondary)", flexShrink: 0 }}>
-                          {renderLineStat(file.additions, "+")}
-                          {renderLineStat(file.deletions, "-")}
                         </span>
                       </button>
                     ))}

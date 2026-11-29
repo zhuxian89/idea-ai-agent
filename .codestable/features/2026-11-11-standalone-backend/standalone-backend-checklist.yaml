@@ -3,9 +3,12 @@ status: in_progress
 entrypoint: README.md
 current_step: phone-meeting-setup
 steps:
+- id: remove-git-line-stats
+  description: Git 状态、历史与差异页的行数统计已移除，2.44 GiB 备份回归和前后端验证通过。发布后复测 Linux 现场。
+  status: done
 - id: collab-project-file-viewer
-  description: 多 Agent 项目文件查看器源码和浏览器回归已完成。Markdown、ZIP 下载、草稿保留、手机返回和会议源码引用通过验证，待随后台打包安装。
-  status: in_progress
+  description: 多 Agent 项目文件查看器源码和浏览器回归已完成。Markdown、ZIP 下载、草稿保留、手机返回和会议源码引用通过验证。本机已升级 0.1.70-local.1，回读 305 个网页资源，实测打开和返回。
+  status: done
 - id: phone-meeting-setup
   description: 手机开会页成员行、逐条讨论默认值和回车换行已实现。网页构建、50 项前端回归、WebKit 手机模拟及 Go 协作模块验证通过。本机 0.1.69-local.8 已打包，静态、隔离安装与迁移验证通过，已安装并回读 305 个网页资源。手机模板标签换行的样式修正待装后复测。
   status: in_progress

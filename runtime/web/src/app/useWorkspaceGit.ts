@@ -4,7 +4,6 @@ import { ProtectedAPIError } from "../services/api";
 import { reportError } from "../services/error";
 import { type FilePayload } from "../services/file";
 import {
-  buildGitDiffCacheSignature,
   checkoutGitBranch,
   clearGitHistoryCache,
   commitGit,
@@ -333,10 +332,7 @@ export function useWorkspaceGit({
         pluginQuery: {},
       });
       try {
-        const next = await fetchGitDiff(rootID, item.path, {
-          cacheSignature: buildGitDiffCacheSignature(item),
-          repoPath: options?.repoPath,
-        });
+        const next = await fetchGitDiff(rootID, item.path, options);
         setGitDiff(next);
         if (currentRootIdRef.current !== rootID) {
           setCurrentRootId(rootID);

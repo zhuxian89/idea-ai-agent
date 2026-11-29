@@ -44,15 +44,6 @@ function renderStatusColor(status: string): string {
   }
 }
 
-function renderLineStat(value: number, prefix: "+" | "-"): React.ReactNode {
-  const color = prefix === "+" ? "#15803d" : "#b91c1c";
-  return (
-    <span style={{ color, fontVariantNumeric: "tabular-nums" }}>
-      {prefix}{value}
-    </span>
-  );
-}
-
 function renderStatusLabel(status: string): string {
   if (status === "??") {
     return "U";
@@ -660,10 +651,6 @@ export function GitStatusPanel({
                 </span>
                 <span title={item.display_path || item.path} style={{ flex: 1, minWidth: 0, fontSize: "12px", color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {compactPath(item.display_path || item.path)}
-                </span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: compact ? "2px" : "8px", fontSize: "11px", color: "var(--text-secondary)", flexShrink: 0 }}>
-                  {renderLineStat(item.additions, "+")}
-                  {renderLineStat(item.deletions, "-")}
                 </span>
                 {showActions ? (
                   <span

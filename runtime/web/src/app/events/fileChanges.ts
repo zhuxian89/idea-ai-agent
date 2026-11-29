@@ -1,7 +1,6 @@
 import React from "react";
 import { invalidateFileCache, type FilePayload } from "../../services/file";
 import {
-  buildGitDiffCacheSignature,
   fetchGitDiff,
   type GitDiffPayload,
   type GitStatusPayload,
@@ -133,9 +132,7 @@ export function createFileChangeHandlers({
           setGitDiff(null);
           return;
         }
-        void fetchGitDiff(rootID, changedDiffPath, {
-          cacheSignature: buildGitDiffCacheSignature(target),
-        })
+        void fetchGitDiff(rootID, changedDiffPath)
           .then(setGitDiff)
           .catch((err) => {
             console.error("[git.diff.refresh] failed", {

@@ -14,13 +14,11 @@ import (
 )
 
 type StatusItem struct {
-	Path      string `json:"path"`
-	OldPath   string `json:"old_path,omitempty"`
-	Status    string `json:"status"`
-	Staged    bool   `json:"staged,omitempty"`
-	Additions int    `json:"additions"`
-	Deletions int    `json:"deletions"`
-	IsDir     bool   `json:"is_dir,omitempty"`
+	Path    string `json:"path"`
+	OldPath string `json:"old_path,omitempty"`
+	Status  string `json:"status"`
+	Staged  bool   `json:"staged,omitempty"`
+	IsDir   bool   `json:"is_dir,omitempty"`
 }
 
 type StatusResult struct {
@@ -57,13 +55,11 @@ type RepositoryInfo struct {
 }
 
 type DiffResult struct {
-	Path      string             `json:"path"`
-	OldPath   string             `json:"old_path,omitempty"`
-	Status    string             `json:"status"`
-	Additions int                `json:"additions"`
-	Deletions int                `json:"deletions"`
-	Content   string             `json:"content"`
-	FileMeta  []fs.FileMetaEntry `json:"file_meta,omitempty"`
+	Path     string             `json:"path"`
+	OldPath  string             `json:"old_path,omitempty"`
+	Status   string             `json:"status"`
+	Content  string             `json:"content"`
+	FileMeta []fs.FileMetaEntry `json:"file_meta,omitempty"`
 }
 
 type RelatedFileDiffResult struct {
@@ -553,11 +549,9 @@ func ReadDiff(ctx context.Context, rootPath, relPath string) (DiffResult, error)
 		return DiffResult{}, err
 	}
 	return DiffResult{
-		Path:      matched.Path,
-		Status:    matched.Status,
-		Additions: matched.Additions,
-		Deletions: matched.Deletions,
-		Content:   content,
+		Path:    matched.Path,
+		Status:  matched.Status,
+		Content: content,
 	}, nil
 }
 
@@ -633,10 +627,6 @@ func ListCommitFiles(ctx context.Context, rootPath, commit string) (CommitFilesR
 	if err != nil {
 		return CommitFilesResult{}, err
 	}
-	stats, err := repo.commitNumstat(ctx, commit)
-	if err != nil {
-		return CommitFilesResult{}, err
-	}
 	items := make([]StatusItem, 0, len(statusItems))
 	for _, item := range statusItems {
 		path := repo.fromRepoPath(item.Path)
@@ -644,13 +634,10 @@ func ListCommitFiles(ctx context.Context, rootPath, commit string) (CommitFilesR
 			continue
 		}
 		oldPath := repo.fromRepoPath(item.OldPath)
-		stat := stats[item.Path]
 		items = append(items, StatusItem{
-			Path:      strings.TrimSuffix(path, "/"),
-			OldPath:   oldPath,
-			Status:    item.Status,
-			Additions: stat[0],
-			Deletions: stat[1],
+			Path:    strings.TrimSuffix(path, "/"),
+			OldPath: oldPath,
+			Status:  item.Status,
 		})
 	}
 	return CommitFilesResult{Commit: commit, Items: items}, nil
@@ -677,10 +664,6 @@ func ReadCommitDiff(ctx context.Context, rootPath, commit, relPath string) (Diff
 	if err != nil {
 		return DiffResult{}, err
 	}
-	stats, err := repo.commitNumstat(ctx, commit)
-	if err != nil {
-		return DiffResult{}, err
-	}
 	var matched *porcelainItem
 	for i := range files {
 		if files[i].Path == repoPath {
@@ -696,14 +679,11 @@ func ReadCommitDiff(ctx context.Context, rootPath, commit, relPath string) (Diff
 		return DiffResult{}, err
 	}
 	content := decodeGitDiffOutput(contentBytes, filepath.Ext(matched.Path))
-	stat := stats[matched.Path]
 	return DiffResult{
-		Path:      path,
-		OldPath:   repo.fromRepoPath(matched.OldPath),
-		Status:    matched.Status,
-		Additions: stat[0],
-		Deletions: stat[1],
-		Content:   content,
+		Path:    path,
+		OldPath: repo.fromRepoPath(matched.OldPath),
+		Status:  matched.Status,
+		Content: content,
 	}, nil
 }
 

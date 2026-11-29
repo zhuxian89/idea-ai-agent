@@ -5,13 +5,17 @@ extension MacWindowController: WKUIDelegate {
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         let url = action.request.url ?? URL(string: "about:blank")!
+        guard webView === self.webView, !page.interceptRelayURL(url) else { return nil }
         switch page.policy(url) {
         case .external: NSWorkspace.shared.open(url); return nil
         case .cancel: return nil
         case .allow:
             guard let appDelegate else { return nil }
             let child = MacWindowController(mode: mode, directory: descriptorDirectory,
-                                            popupConfiguration: configuration, localDescriptor: local?.descriptor)
+                                            profiles: profiles, popupConfiguration: configuration, localDescriptor: local?.descriptor)
+            child.page.node = page.node
+            child.page.relayAccount = page.relayAccount
+            child.relayParent = relayParent ?? self
             appDelegate.present(child)
             return child.webView
         }

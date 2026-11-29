@@ -4,8 +4,9 @@ import WebKit
 @MainActor
 final class MacBridge: NSObject, WKScriptMessageHandlerWithReply {
     static let name = "mindfsMacApp"
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
     static let info = [
-        "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0",
+        "version": version,
         "build": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1",
         "bundleId": Bundle.main.bundleIdentifier ?? "com.localaiagent.mac",
     ]
@@ -82,7 +83,7 @@ final class MacBridge: NSObject, WKScriptMessageHandlerWithReply {
             Task { [weak owner] in
                 do {
                     let data = try await Task.detached(priority: .userInitiated) { try DownloadFiles.decodeBase64(base64) }.value
-                    guard let owner, owner.origin.url == activeOrigin else {
+                    guard let owner, owner.page === page, owner.origin.url == activeOrigin else {
                         replyHandler(nil, "App view is no longer available.")
                         return
                     }

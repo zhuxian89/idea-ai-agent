@@ -39,7 +39,8 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidatio
 
     func application(_ application: NSApplication, open urls: [URL]) {
         for target in urls.compactMap({ DeepLink.parse($0) }) {
-            let window = current ?? windows.last ?? makeWindow(mode: .relay)
+            let focused = current?.relayParent ?? current
+            let window = focused.flatMap { $0.isPopup ? nil : $0 } ?? windows.last { !$0.isPopup } ?? makeWindow(mode: .relay)
             // An incoming link opens its Relay session without changing the default for future windows.
             window.open(.relay, target: target)
             window.showWindow(nil)
@@ -155,7 +156,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidatio
         view.addItem(.separator())
         item(view, "本机后台", #selector(useLocal), "1", target: self, modifiers: [.command, .shift])
         item(view, "远程 Relay", #selector(useRelay), "2", target: self, modifiers: [.command, .shift])
-        item(view, "切换 Relay 节点…", #selector(showRelayNodes), "", target: self)
+        item(view, "添加 Relay 节点…", #selector(showRelayNodes), "", target: self)
 
         let window = submenu("窗口")
         item(window, "最小化", #selector(NSWindow.performMiniaturize(_:)), "m")

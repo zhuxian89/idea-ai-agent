@@ -1,3 +1,12 @@
+## Git 变更移除增删行数（2026-11-29）
+
+独立后台 0.1.71 的 `gitview.statusItems` 对未跟踪文件调用 `os.ReadFile` 统计换行。刷新状态时，大备份按文件大小分配 Go 堆内存。Git 工作区状态现在只取文件路径、状态、暂存标记和目录标记。工作区、提交历史和提交间差异均已删除专门统计行数的 Git 命令，网页变更列表、历史文件列表和差异页移除了增删行数。打开工作区差异时直接请求当前内容，提交差异仍按提交哈希缓存。
+
+- macOS 临时 Git 仓库中放入 7 个合计 2500 MiB、带 SQLite 文件头的稀疏备份和一个 64 MiB 纯文本文件。运行 3 次顺序刷新、4 个并发刷新，再打开小文件的工作区差异、文件对比、提交文件列表和提交差异。Go 文件访问日志记录到这 8 个大文件共 72 次取元数据、0 次打开，Git Trace2 记录到 9 次 status、0 次 `--numstat`。上述操作累计分配 1.09 MiB Go 堆内存。
+- 永久回归 `TestInspectStatusWithLargeUntrackedBackup` 使用 64 MiB 的稀疏备份，验证重复刷新返回正确状态且分配量低于一个备份的大小。Go 的 gitview、api/usecase、api 测试与 gitview 竞态测试通过。
+- TypeScript 类型检查、Vite 生产构建和 13 项前端回归通过。另用 Chromium 给三个 Git 页面传入带历史行数的测试数据，验证数字均不显示，两次点开同一文件能看到最新差异正文。
+- 交付状态为工作区源码。Linux 现场需安装包含本次改动的版本后复测。
+
 # 网页直接更新独立后台（2026-11-20）
 
 浏览器确认更新后，独立后台另起进程运行固定在线安装脚本，传入页面上确认的版本。Linux 的 systemd 服务使用独立的临时单元，Windows 使用一次性计划任务，macOS 使用独立进程。安装脚本负责下载、校验、安装和重启。后端保存更新状态与安装日志，页面重连后读取新版本并刷新。既有 Relay 节点链接沿用节点访问规则，跨站网页不能通过浏览器提交更新。旧版 0.1.52 需要先用固定安装命令装入同版新包，后续新版本才有网页更新入口。
@@ -945,3 +954,21 @@ IDEA_COLLAB_DIST="$review_dist" node --test tests/collab-meeting.test.mjs tests/
 - 单聊和协作共用文件打开事件。独立版的多 Agent 模式在当前页面弹出文件查看器，保留阶段会话、输入框和页面地址。看完可点「返回聊天」或按 Esc。会议源码引用和查看器里的相对文件链接走同一条路径。
 - TypeScript 检查、Vite 构建通过。Chrome 隔离回归覆盖多 Agent 打开项目绝对路径的发布说明、从正文打开相对路径的 ZIP、下载并逐字节核对、404 后返回、草稿保留与继续输入、390px 手机详情页返回、会议源码引用，以及单聊正常打开文件并从侧栏回到原会话。IDEA 链接和桥接回归通过。
 - 桌面 WebKit 在同一构建上完成发布说明、ZIP 下载、错误返回和草稿回归。下载测试使用临时回环 HTTP 服务，因为 Chrome 下载管理器会直接访问页面来源。未生成发行包或升级已安装后台。
+
+## 0.1.71 正式发布（2026-11-29）
+
+- **范围**：按用户要求仅发布独立后台正式版 **`0.1.71`**（不发 IDEA 插件，线上插件 `v0.1.27` 保持 `Latest` 不动）。基于临时分支 `standalone-0.1.71` 提交 `05e6726`，触发 `.github/workflows/release-standalone.yml`（`mode=formal`，`targets=all`）。
+- **主要变更**：
+  - 多 Agent 对话（快速模式与开大会）中的项目文件链接接入单聊同款文件查看器弹窗（`CollabFileDialog`），支持行号定位、编辑保存与嵌套链接打开，点击「返回聊天」或按 Esc 直接回到原协作阶段，保留阶段会话、输入草稿与页面地址。
+  - 理顺单聊与多 Agent 共用文件打开事件与会话恢复逻辑，补齐桌面与手机窄屏回归覆盖。
+- **CI 流水线验证（[Run 46204726598](https://github.com/zhuxian89/idea-ai-agent/actions/runs/46204726598)，一次性全绿通过）**：
+  - `plan` 与 `gates`：旧库迁移与 `-race` 迁移测试、发布脚本单测、全量 Go 测试、全量前端类型检查与测试全部通过。
+  - `package`：干净检出构建六平台 24 个附件并通过 `verify-release-assets.mjs` 静态门禁（305 个网页文件、零 `/mindfs-assets/`）。
+  - 平台实测：`verify-linux-install`、`verify-linux-systemd`、`verify-macos-install`、`verify-windows`（Windows ACP 进程树测试 + Windows PowerShell 5.1 安装/升级/自更新）全部通过。
+  - 公开与转正：快进合并 `main`、公开 `standalone-v0.1.71`（保持插件 `v0.1.27` 为 `Latest`）、24 个公开附件匿名逐字节回读、Windows PowerShell 5.1 使用线上 `v0.1.27` 插件验证公开下载、更新 `scripts/standalone/version.txt` 为 `0.1.71`（提交 `246866a`）、`raw.githubusercontent.com` 缓存收敛后无参数默认在线安装验证、归档并下架旧 `standalone-v0.1.70`（保留 Git 标签）。
+- **发布地址**：[standalone-v0.1.71](https://github.com/zhuxian89/idea-ai-agent/releases/tag/standalone-v0.1.71)。
+- **仍需人工实机确认的范围**：Linux/Windows ARM64 与 macOS Intel 物理真机运行、macOS 真实服务升级与 Windows 真实登录自启，以及升级后在真实手机/桌面端验证多 Agent 查看项目文件与返回阶段。
+
+## 多 Agent 文件查看器本机部署（2026-11-29）
+
+本机独立后台由 `0.1.69-local.11` 升到 `0.1.70-local.1`。打包前通过 kanban 全量和旧库迁移竞态测试。最终 macOS arm64 包通过 6 个附件静态检查、隔离安装及快速模式和会议回归。原地址 127.0.0.1:7441 提供的 305 个网页资源已逐个比对，10 个项目可读，Relay 绑定和连接正常。Chrome 使用运行中后台实际提供的网页和文件接口，在隔离阶段会话中打开项目发布说明，返回后原草稿保留。[部署回执](../../../build/reports/standalone-0.1.70-local.1-live-upgrade/result.txt)

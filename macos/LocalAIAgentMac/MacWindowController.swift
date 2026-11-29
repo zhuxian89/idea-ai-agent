@@ -34,7 +34,28 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
 
     // Toolbar controls (main windows only)
     private(set) var modeSegmentControl: NSSegmentedControl?
-    private lazy var relayNodesButton = NSButton(title: "切换节点", target: self, action: #selector(showRelayNodes))
+    let relayBar = RelayTabBar()
+    private lazy var relayAccessory: NSTitlebarAccessoryViewController = {
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.layoutAttribute = .trailing
+        // AppKit sizes titlebar accessories by frame. Let the strip measure itself as tabs are added.
+        let container = NSView()
+        relayBar.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(relayBar)
+        NSLayoutConstraint.activate([
+            relayBar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            relayBar.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+        ])
+        accessory.view = container
+        return accessory
+    }()
+    let profiles: RelayProfiles
+    let initialStore: WKWebsiteDataStore
+    var relayTabs: [RelayTab] = []
+    var recentNodes: [RelayNode] = []
+    var closedNodes: [RelayNode: RelayClosedPage] = [:]
+    var relayTask: Task<Void, Never>?
+    weak var relayParent: MacWindowController?
 
     // Native onboarding / status / recovery UI
     private let messageContainer = NSView()
@@ -94,6 +115,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         mode: ConnectionMode,
         directory: URL,
         dataStore: WKWebsiteDataStore? = nil,
+        profiles: RelayProfiles? = nil,
         popupConfiguration: WKWebViewConfiguration? = nil,
         localDescriptor: LocalHostDescriptor? = nil,
         backendManager: StandaloneBackendManager? = nil,
@@ -102,8 +124,10 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         self.descriptorDirectory = directory
         self.backendManager = backendManager ?? StandaloneBackendManager(descriptorDirectory: directory)
         self.autoInstallOnMissing = autoInstallOnMissing
+        self.profiles = profiles ?? (dataStore == nil ? .shared : RelayProfiles(persistent: false))
+        initialStore = dataStore ?? .default()
         isPopup = popupConfiguration != nil
-        page = MacModePage(mode: mode, dataStore: dataStore ?? .default(), popup: popupConfiguration)
+        page = MacModePage(mode: mode, dataStore: initialStore, popup: popupConfiguration)
         if let localDescriptor {
             page.local = LocalConnection(descriptor: localDescriptor)
             page.local?.pageFinished()
@@ -120,7 +144,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         window.delegate = self
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 520, height: 420)
-        window.titlebarAppearsTransparent = true
+        window.titlebarAppearsTransparent = isPopup
         if !isPopup {
             installToolbar(on: window)
         }
@@ -153,26 +177,43 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         setChrome(page.theme)
     }
 
-    func open(_ mode: ConnectionMode, target: URL? = nil) {
-        if mode != self.mode {
-            cancelBackendTask()
-            descriptorWatch = nil
-            localEntryNavigation = nil
-            if self.mode == .local && local?.step != .ready { webView.stopLoading() }
+    func activate(_ next: MacModePage) {
+        if page !== next {
+            relayTask?.cancel()
+            if mode != next.mode {
+                cancelBackendTask()
+                descriptorWatch = nil
+                localEntryNavigation = nil
+                if mode == .local && local?.step != .ready { webView.stopLoading() }
+                otherPage = page
+            }
             webView.uiDelegate = nil
             webView.removeFromSuperview()
-            let next = otherPage ?? MacModePage(mode: mode, dataStore: webView.configuration.websiteDataStore)
-            otherPage = page
             page = next
             attachPage()
+        }
+        showPage()
+        window?.makeFirstResponder(webView)
+        updateModeAndStatusUI()
+    }
+
+    func open(_ mode: ConnectionMode, target: URL? = nil) {
+        if mode != self.mode {
+            activate(otherPage ?? MacModePage(mode: mode, dataStore: initialStore))
         }
         switch mode {
         case .relay:
             showPage()
-            if let target {
+            if let target, page.node?.id != RelayNode.id(in: target) {
+                openRelayTarget(target)
+            } else if let target {
                 load(target)
+            } else if page.requestedURL == nil, let account = profiles.accounts.last {
+                startPicker(account: account)
             } else if page.requestedURL == nil || page.state == .disconnected {
                 load(page.requestedURL ?? Self.relayNodes)
+            } else if let target = page.pendingRelayTarget, page.webView.url?.path == "/nodes" {
+                openNode(target, from: page, navigate: true)
             }
         case .local:
             if let failed = page.pendingUnauthorizedURL {
@@ -248,9 +289,12 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
             pageBeforeRenewal = nil
             hasConnectedLocally = true
         }
-        connectionState = .connected
+        connectionState = page.finishedState
         showPage()
         updateModeAndStatusUI()
+        if connectionState == .connected, mode == .relay, page.node == nil, url.path == "/nodes", NavigationPolicy.sameOrigin(url) {
+            pickerDidFinish(page)
+        }
     }
 
     func recoverLocalSession(failedURL: URL) {
@@ -314,7 +358,6 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
     }
 
     @objc private func useRelay() { appDelegate?.select(.relay, in: self) ?? open(.relay) }
-    @objc func showRelayNodes() { open(.relay, target: Self.relayNodes) }
     @objc private func useLocal() { appDelegate?.select(.local, in: self) ?? open(.local) }
 
     @objc private func switchModeTapped() {
@@ -364,6 +407,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         copyFeedbackTask?.cancel()
         copyFeedbackTask = nil
         descriptorWatch = nil
+        relayTask?.cancel()
         downloads.windowClosed()
         appDelegate?.remove(self)
     }
@@ -374,16 +418,18 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         let segment = NSSegmentedControl()
         segment.segmentCount = 2
         segment.trackingMode = .selectOne
-        segment.segmentStyle = .automatic
+        segment.segmentStyle = .rounded
+        segment.controlSize = .small
         segment.setLabel("本机", forSegment: 0)
         segment.setLabel("远程 Relay", forSegment: 1)
-        segment.setWidth(82, forSegment: 0)
-        segment.setWidth(110, forSegment: 1)
+        segment.setWidth(64, forSegment: 0)
+        segment.setWidth(95, forSegment: 1)
         segment.target = self
         segment.action = #selector(modeSegmentChanged(_:))
         modeSegmentControl = segment
-        updateModeSegments()
-
+        relayBar.selectNode = { [weak self] in self?.selectNode($0) }
+        relayBar.closeNode = { [weak self] in self?.closeNode($0) }
+        relayBar.addNode = { [weak self] in self?.showRelayNodes() }
         let toolbar = NSToolbar(identifier: MainToolbarItem.toolbarID)
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
@@ -395,9 +441,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [
-            MainToolbarItem.modeSwitcher,
-        ]
+        [MainToolbarItem.modeSwitcher, .flexibleSpace]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -410,11 +454,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         case MainToolbarItem.modeSwitcher:
             item.label = "连接模式"
             guard let modeSegmentControl else { return nil }
-            relayNodesButton.bezelStyle = .texturedRounded
-            relayNodesButton.toolTip = "打开 Relay 节点列表"
-            let controls = NSStackView(views: [modeSegmentControl, relayNodesButton])
-            controls.spacing = 6
-            item.view = controls
+            item.view = modeSegmentControl
             return item
         default:
             return nil
@@ -708,7 +748,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         )
     }
 
-    private func showRelayError(_ detail: String) {
+    func showRelayError(_ detail: String) {
         applyCard(
             badge: "远程 Relay · 未连接",
             title: "无法连接远程 Relay",
@@ -971,7 +1011,7 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
     /// 连接的是谁由选中的那一项表示；连接状态是选中项前面的圆点，悬停显示完整说明，不再单独占一块。
     private func updateModeSegments() {
         guard let control = modeSegmentControl else { return }
-        relayNodesButton.isHidden = mode != .relay
+        updateRelayBar()
         let selected = mode == .local ? 0 : 1
         control.selectedSegment = selected
         let summary = statusSummary()
@@ -986,6 +1026,23 @@ final class MacWindowController: NSWindowController, NSWindowDelegate, NSToolbar
             }
             control.setImageScaling(.scaleProportionallyDown, forSegment: index)
         }
+    }
+
+    func windowDidResize(_ notification: Notification) { updateRelayBar() }
+
+    func updateRelayBar() {
+        guard !isPopup, let window else { return }
+        let index = window.titlebarAccessoryViewControllers.firstIndex { $0 === relayAccessory }
+        guard mode == .relay else {
+            if let index { window.removeTitlebarAccessoryViewController(at: index) }
+            return
+        }
+        let available = window.frame.width - (modeSegmentControl?.fittingSize.width ?? 160) - 125
+        relayBar.display(relayTabs, selected: page, available: available)
+        let fitting = relayBar.fittingSize
+        let titlebarHeight = window.frame.height - window.contentLayoutRect.maxY
+        relayAccessory.view.setFrameSize(NSSize(width: fitting.width, height: max(fitting.height, titlebarHeight)))
+        if index == nil { window.addTitlebarAccessoryViewController(relayAccessory) }
     }
 
     private static func statusDot(color: NSColor, description: String) -> NSImage {

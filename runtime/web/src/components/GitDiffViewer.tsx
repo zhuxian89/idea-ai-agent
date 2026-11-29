@@ -78,15 +78,6 @@ function Breadcrumbs({ root, path, onPathClick }: { root?: string | null; path: 
   );
 }
 
-function renderLineStat(value: number, prefix: "+" | "-"): React.ReactNode {
-  const color = prefix === "+" ? "#15803d" : "#b91c1c";
-  return (
-    <span style={{ color, fontVariantNumeric: "tabular-nums" }}>
-      {prefix}{value}
-    </span>
-  );
-}
-
 function renderStatusLabel(status: string): string {
   if (status === "??") {
     return "U";
@@ -370,11 +361,9 @@ export function GitDiffViewer({ diff, root, sideBySide = false, onPathClick, onS
               </div>
             </div>
           ) : null}
-          <div style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "11px", color: "var(--text-secondary)", minWidth: 0, flexShrink: 0 }}>
-            <span>{renderStatusLabel(diff.status)}</span>
-            {renderLineStat(diff.additions, "+")}
-            {renderLineStat(diff.deletions, "-")}
-          </div>
+          <span style={{ marginLeft: "auto", fontSize: "11px", color: "var(--text-secondary)", flexShrink: 0 }}>
+            {renderStatusLabel(diff.status)}
+          </span>
         </div>
       </header>
 

@@ -1,7 +1,6 @@
 import { projectStorage } from "./remoteScope";
 import { appURL } from "./base";
 import { protectedJSON } from "./api";
-import { getCachedGitDiff, setCachedGitDiff, type CachedGitDiffPayload } from "./file";
 
 export type GitStatusCode = "M" | "A" | "D" | "R" | "??";
 
@@ -11,8 +10,6 @@ export type GitStatusItem = {
   old_path?: string;
   status: GitStatusCode;
   staged?: boolean;
-  additions: number;
-  deletions: number;
   is_dir?: boolean;
 };
 
@@ -23,14 +20,20 @@ export type GitStatusPayload = {
   items: GitStatusItem[];
 };
 
-export type GitDiffPayload = CachedGitDiffPayload & {
+export type GitDiffPayload = {
   path: string;
   display_path?: string;
   old_path?: string;
   status: GitStatusCode | string;
-  additions: number;
-  deletions: number;
   content: string;
+  file_meta?: Array<{
+    source_session: string;
+    session_name?: string;
+    agent?: string;
+    created_at?: string;
+    updated_at?: string;
+    created_by?: string;
+  }>;
   commit?: string;
   base_head?: string;
   target_head?: string;
@@ -498,58 +501,32 @@ export async function fetchGitWorktrees(rootId: string): Promise<GitWorktreesPay
   };
 }
 
-export function buildGitDiffCacheSignature(item?: Partial<GitStatusItem> | null): string {
-  if (!item) {
-    return "";
-  }
-  return [
-    item.status || "",
-    item.old_path || "",
-    Number(item.additions) || 0,
-    Number(item.deletions) || 0,
-  ].join(":");
-}
-
 export async function fetchGitDiff(
   rootId: string,
   path: string,
-  options?: { cacheSignature?: string; repoPath?: string },
+  options?: { repoPath?: string },
 ): Promise<GitDiffPayload> {
-  const cacheSignature = options?.cacheSignature || "";
   const repoPath = String(options?.repoPath || "").trim();
-  if (!repoPath) {
-    const cached = await getCachedGitDiff(rootId, path, cacheSignature);
-    if (cached) {
-      return cached as GitDiffPayload;
-    }
-  }
-
   const params = new URLSearchParams({ root: rootId, path });
   if (repoPath) {
     params.set("repo_path", repoPath);
   }
   const payload = await protectedJSON<any>(appURL("/api/git/diff", params));
-  const diff = {
+  return {
     path: typeof payload?.path === "string" ? payload.path : path,
     display_path: typeof payload?.display_path === "string" ? payload.display_path : undefined,
     old_path: typeof payload?.old_path === "string" ? payload.old_path : undefined,
     status: typeof payload?.status === "string" ? payload.status : "M",
-    additions: Number(payload?.additions) || 0,
-    deletions: Number(payload?.deletions) || 0,
     content: typeof payload?.content === "string" ? payload.content : "",
     file_meta: Array.isArray(payload?.file_meta) ? payload.file_meta : [],
-    source: "worktree" as const,
+    source: "worktree",
   };
-  if (!repoPath) {
-    await setCachedGitDiff(rootId, path, diff, cacheSignature);
-  }
-  return diff;
 }
 
 export async function fetchGitCommitDiff(
   rootId: string,
   commit: string,
-  item: Pick<GitStatusItem, "path" | "old_path" | "status" | "additions" | "deletions">,
+  item: Pick<GitStatusItem, "path" | "old_path" | "status">,
 ): Promise<GitDiffPayload> {
   const path = item.path;
   const key = `${rootId}:${commit}:${item.old_path || ""}:${path}`;
@@ -570,12 +547,10 @@ export async function fetchGitCommitDiff(
     appURL("/api/git/commit/diff", new URLSearchParams({ root: rootId, commit, path })),
   ).then((payload) => {
     const diff = {
-    path: typeof payload?.path === "string" ? payload.path : path,
-    display_path: typeof payload?.display_path === "string" ? payload.display_path : undefined,
-    old_path: typeof payload?.old_path === "string" ? payload.old_path : item.old_path,
+      path: typeof payload?.path === "string" ? payload.path : path,
+      display_path: typeof payload?.display_path === "string" ? payload.display_path : undefined,
+      old_path: typeof payload?.old_path === "string" ? payload.old_path : item.old_path,
       status: typeof payload?.status === "string" ? payload.status : item.status,
-      additions: Number(payload?.additions) || Number(item.additions) || 0,
-      deletions: Number(payload?.deletions) || Number(item.deletions) || 0,
       content: typeof payload?.content === "string" ? payload.content : "",
       file_meta: Array.isArray(payload?.file_meta) ? payload.file_meta : [],
       commit,

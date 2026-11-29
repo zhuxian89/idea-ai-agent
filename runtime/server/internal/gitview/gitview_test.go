@@ -5,11 +5,44 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
 	"golang.org/x/text/encoding/simplifiedchinese"
 )
+
+func TestInspectStatusWithLargeUntrackedBackup(t *testing.T) {
+	root := initTestRepo(t)
+	writeTestFile(t, root, "note.txt", "before\n")
+	runTestGit(t, root, "add", "note.txt")
+	runTestGit(t, root, "commit", "-m", "initial")
+	writeTestFile(t, root, "note.txt", "after\n")
+	writeTestFile(t, root, "backup.pre-v19", "SQLite format 3\x00")
+	const backupSize = 64 << 20
+	if err := os.Truncate(filepath.Join(root, "backup.pre-v19"), backupSize); err != nil {
+		t.Fatal(err)
+	}
+
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	for i := 0; i < 2; i++ {
+		status, err := InspectStatus(context.Background(), root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if status.DirtyCount != 2 ||
+			!slices.Contains(status.Items, StatusItem{Path: "note.txt", Status: "M"}) ||
+			!slices.Contains(status.Items, StatusItem{Path: "backup.pre-v19", Status: "??"}) {
+			t.Fatalf("expected both the edit and the backup, got %+v", status)
+		}
+	}
+	runtime.ReadMemStats(&after)
+	if allocated := after.TotalAlloc - before.TotalAlloc; allocated >= backupSize {
+		t.Fatalf("status refresh allocated %d bytes for a %d-byte backup", allocated, backupSize)
+	}
+}
 
 func TestDecodeGitDiffOutputDecodesGB18030Text(t *testing.T) {
 	source := "diff --git a/main.go b/main.go\n@@ -1 +1 @@\n-旧内容\n+新内容\n"

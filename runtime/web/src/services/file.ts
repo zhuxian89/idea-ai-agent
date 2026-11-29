@@ -69,32 +69,7 @@ type CachedFileRecord = {
   file: FilePayload;
 };
 
-export type CachedGitDiffPayload = {
-  path: string;
-  status: string;
-  additions: number;
-  deletions: number;
-  content: string;
-  file_meta?: Array<{
-    source_session: string;
-    session_name?: string;
-    agent?: string;
-    created_at?: string;
-    updated_at?: string;
-    created_by?: string;
-  }>;
-};
-
-type CachedGitDiffRecord = {
-  type: "git-diff";
-  key: string;
-  rootId: string;
-  path: string;
-  touchedAt: number;
-  diff: CachedGitDiffPayload;
-};
-
-type CacheRecord = CachedFileRecord | CachedGitDiffRecord;
+type StoredCacheKey = Pick<CachedFileRecord, "key" | "rootId" | "path" | "touchedAt">;
 
 type FileResponse = {
   file?: FilePayload | null;
@@ -104,14 +79,12 @@ const remoteCacheScope = typeof window !== "undefined" ? /^\/n\/[^/]+(?:\/p\/[^/
 const DB_NAME = "mindfs-file-cache" + remoteCacheScope;
 const DB_VERSION = 1;
 const STORE_NAME = "files";
-const GIT_DIFF_CACHE_VERSION = "v2";
 const MAX_CACHE_ENTRIES = 200;
 const LS_RECORD_PREFIX = "mindfs-file-cache-record:" + (remoteCacheScope ? remoteCacheScope + ":" : "");
 const LS_MAX_RECORD_BYTES = 256 * 1024;
 const LS_MAX_RECORDS = 50;
 
 const memoryCache = new Map<string, FilePayload>();
-const gitDiffMemoryCache = new Map<string, CachedGitDiffPayload>();
 // Avoid repeatedly requesting missing raw assets. File-change invalidation clears
 // this cache immediately; the TTL only covers missed or disconnected WS events.
 const rawFileFailures = new Map<string, number>();
@@ -120,14 +93,6 @@ let dbPromise: Promise<IDBDatabase> | null = null;
 
 function buildCacheKey(rootId: string, path: string, readMode: ReadMode, cursor: number): string {
   return [rootId, path, readMode, String(cursor)].join("::");
-}
-
-function buildGitDiffCacheKey(rootId: string, path: string, signature?: string): string {
-  return ["git-diff", GIT_DIFF_CACHE_VERSION, rootId, path, signature || ""].join("::");
-}
-
-function buildGitDiffCacheKeyPrefix(rootId: string, path: string): string {
-  return `git-diff::${GIT_DIFF_CACHE_VERSION}::${rootId}::${path}::`;
 }
 
 function buildCacheKeyPrefix(rootId: string, path: string): string {
@@ -311,20 +276,9 @@ async function loadCachedRecord(cacheKey: string): Promise<CachedFileRecord | nu
   }
   try {
     const record = await withStore("readonly", (store) =>
-      requestToPromise(store.get(cacheKey) as IDBRequest<CacheRecord | undefined>),
+      requestToPromise(store.get(cacheKey) as IDBRequest<CachedFileRecord | undefined>),
     );
-    return record?.type === "git-diff" ? null : record || null;
-  } catch {
-    return null;
-  }
-}
-
-async function loadCachedGitDiffRecord(cacheKey: string): Promise<CachedGitDiffRecord | null> {
-  try {
-    const record = await withStore("readonly", (store) =>
-      requestToPromise(store.get(cacheKey) as IDBRequest<CacheRecord | undefined>),
-    );
-    return record?.type === "git-diff" ? record : null;
+    return record?.file ? record : null;
   } catch {
     return null;
   }
@@ -338,28 +292,17 @@ async function saveCachedRecord(record: CachedFileRecord): Promise<void> {
   }
 }
 
-async function saveCachedGitDiffRecord(record: CachedGitDiffRecord): Promise<void> {
-  try {
-    await withStore("readwrite", (store) => requestToPromise(store.put(record)));
-  } catch {
-  }
-}
-
-async function deleteCachedRecords(match: (record: CacheRecord) => boolean): Promise<void> {
+async function deleteCachedRecords(match: (record: StoredCacheKey) => boolean): Promise<void> {
   try {
     await withStore("readwrite", async (store) => {
-      const entries = (await requestToPromise(store.getAll() as IDBRequest<CacheRecord[]>)) || [];
+      const entries = (await requestToPromise(store.getAll() as IDBRequest<StoredCacheKey[]>)) || [];
       entries.forEach((entry) => {
         if (!match(entry)) {
           return;
         }
         store.delete(entry.key);
-        if (entry.type === "git-diff") {
-          gitDiffMemoryCache.delete(entry.key);
-        } else {
-          memoryCache.delete(entry.key);
-          removeCachedRecordFromLocalStorage(entry.key);
-        }
+        memoryCache.delete(entry.key);
+        removeCachedRecordFromLocalStorage(entry.key);
       });
     });
   } catch {
@@ -369,7 +312,7 @@ async function deleteCachedRecords(match: (record: CacheRecord) => boolean): Pro
 async function pruneCache(): Promise<void> {
   try {
     await withStore("readwrite", async (store) => {
-      const entries = (await requestToPromise(store.getAll() as IDBRequest<CacheRecord[]>)) || [];
+      const entries = (await requestToPromise(store.getAll() as IDBRequest<StoredCacheKey[]>)) || [];
       if (entries.length <= MAX_CACHE_ENTRIES) {
         return;
       }
@@ -378,12 +321,8 @@ async function pruneCache(): Promise<void> {
         .slice(0, entries.length - MAX_CACHE_ENTRIES)
         .forEach((entry) => {
           store.delete(entry.key);
-          if (entry.type === "git-diff") {
-            gitDiffMemoryCache.delete(entry.key);
-          } else {
-            memoryCache.delete(entry.key);
-            removeCachedRecordFromLocalStorage(entry.key);
-          }
+          memoryCache.delete(entry.key);
+          removeCachedRecordFromLocalStorage(entry.key);
         });
     });
   } catch {
@@ -401,9 +340,6 @@ function clearSiblingMemoryCaches(rootId: string, path: string, keepKey: string)
 
 async function clearSiblingPersistentCaches(rootId: string, path: string, keepKey: string): Promise<void> {
   await deleteCachedRecords((record) => {
-    if (record.type === "git-diff") {
-      return false;
-    }
     if (record.key === keepKey) {
       return false;
     }
@@ -496,7 +432,6 @@ export async function getCachedFile(params: Omit<FetchFileParams, "timeoutMs">):
 
 export function invalidateFileCache(rootId: string, path: string): void {
   const prefix = buildCacheKeyPrefix(rootId, path);
-  const diffPrefix = buildGitDiffCacheKeyPrefix(rootId, path);
   rawFileFailures.delete(buildRawFileFailureKey(rootId, path));
   for (const key of memoryCache.keys()) {
     if (key.startsWith(prefix)) {
@@ -504,17 +439,11 @@ export function invalidateFileCache(rootId: string, path: string): void {
       removeCachedRecordFromLocalStorage(key);
     }
   }
-  for (const key of gitDiffMemoryCache.keys()) {
-    if (key.startsWith(diffPrefix)) {
-      gitDiffMemoryCache.delete(key);
-    }
-  }
   void deleteCachedRecords((record) => record.rootId === rootId && record.path === path);
 }
 
 export function clearFileCacheForRoot(rootId: string): void {
   const prefix = `${rootId}::`;
-  const diffPrefix = `git-diff::${GIT_DIFF_CACHE_VERSION}::${rootId}::`;
   for (const key of rawFileFailures.keys()) {
     if (key.startsWith(prefix)) {
       rawFileFailures.delete(key);
@@ -526,55 +455,7 @@ export function clearFileCacheForRoot(rootId: string): void {
       removeCachedRecordFromLocalStorage(key);
     }
   }
-  for (const key of gitDiffMemoryCache.keys()) {
-    if (key.startsWith(diffPrefix)) {
-      gitDiffMemoryCache.delete(key);
-    }
-  }
   void deleteCachedRecords((record) => record.rootId === rootId);
-}
-
-export async function getCachedGitDiff(
-  rootId: string,
-  path: string,
-  signature?: string,
-): Promise<CachedGitDiffPayload | null> {
-  const cacheKey = buildGitDiffCacheKey(rootId, path, signature);
-  const inMemory = gitDiffMemoryCache.get(cacheKey);
-  if (inMemory) {
-    return inMemory;
-  }
-
-  const record = await loadCachedGitDiffRecord(cacheKey);
-  if (!record?.diff) {
-    return null;
-  }
-
-  gitDiffMemoryCache.set(cacheKey, record.diff);
-  void saveCachedGitDiffRecord({
-    ...record,
-    touchedAt: Date.now(),
-  });
-  return record.diff;
-}
-
-export async function setCachedGitDiff(
-  rootId: string,
-  path: string,
-  diff: CachedGitDiffPayload,
-  signature?: string,
-): Promise<void> {
-  const cacheKey = buildGitDiffCacheKey(rootId, path, signature);
-  gitDiffMemoryCache.set(cacheKey, diff);
-  await saveCachedGitDiffRecord({
-    type: "git-diff",
-    key: cacheKey,
-    rootId,
-    path,
-    touchedAt: Date.now(),
-    diff,
-  });
-  void pruneCache();
 }
 
 export async function fetchFile(params: FetchFileParams): Promise<FilePayload | null> {
