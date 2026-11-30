@@ -94,5 +94,6 @@ try {
     string isolatedExe = Path.Combine(dir.FullName, "isolated", "local-ai-agent.exe");
     File.WriteAllText(isolatedExe, "");
     Equal(isolated.Executable(), isolatedExe, "override detects isolated install");
+    await DesktopChecks.Run(dir.FullName, (ok, name) => Equal(ok, true, name));
 } finally { dir.Delete(true); }
 Console.WriteLine($"{count} assertions passed.");

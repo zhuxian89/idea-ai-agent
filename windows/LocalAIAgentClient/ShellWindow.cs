@@ -5,11 +5,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shell;
 
@@ -19,8 +21,16 @@ namespace LocalAIAgentClient
 
     internal sealed partial class ShellWindow : Window
     {
+        private const double ReservedTabSpace = 424, NodeTabWidth = 146, CompactWindowWidth = 700;
+        private const double CompactLabelWidth = 64, NormalLabelWidth = 96;
+        private WindowPlacement beforeFullscreen;
+        private IntPtr Handle => new WindowInteropHelper(this).Handle;
         private static readonly Thickness ResizeFrame = new Thickness(8);
         private readonly Grid bar = new Grid { Height = 44 };
+        private readonly Button updateNotice = new Button { Visibility = Visibility.Collapsed };
+        private Version availableVersion;
+        private Task<Version> checkingUpdate;
+        internal readonly DownloadTray Downloads = new DownloadTray();
         private readonly Grid body = new Grid();
         private readonly TextBlock navigationError = new TextBlock { Padding = new Thickness(16, 8, 16, 8), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, FontSize = 12.5 };
         private readonly StackPanel tabs = new StackPanel { Orientation = Orientation.Horizontal };
@@ -46,8 +56,9 @@ namespace LocalAIAgentClient
         internal bool ShowingPage => notice.Visibility != Visibility.Visible;
         private DesktopApp App => DesktopApp.Instance;
 
-        internal ShellWindow(Uri link)
+        internal ShellWindow(Uri link, bool firstWindow)
         {
+            restoreLastSession = firstWindow && link == null;
             Title = "Local AI Agent"; Width = 1120; Height = 760; MinWidth = 520; MinHeight = 420;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             FontFamily = new FontFamily(ShellStyle.TextFont); FontSize = 14;
@@ -57,10 +68,19 @@ namespace LocalAIAgentClient
             if (logo != null) Icon = logo;
             WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 44, GlassFrameThickness = new Thickness(0, 0, 0, 1),
                 ResizeBorderThickness = ResizeFrame, CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
+            SourceInitialized += (_, __) => {
+                if (Environment.OSVersion.Version.Build >= 22000)
+                    HwndSource.FromHwnd(Handle).AddHook(MaximizeHitTest);
+                if (firstWindow) WindowPlacement.Restore(Handle);
+            };
             ApplyPalette(ShellStyle.SystemDark(), null);
             var dock = new DockPanel { Name = "Root" };
             DockPanel.SetDock(bar, Dock.Top); dock.Children.Add(bar);
             DockPanel.SetDock(navigationError, Dock.Bottom); dock.Children.Add(navigationError);
+            updateNotice.Style = (Style)FindResource("Secondary");
+            updateNotice.Click += (_, __) => Run(() => DesktopApp.External(ClientUpdates.ReleasePage(availableVersion)));
+            DockPanel.SetDock(updateNotice, Dock.Bottom); dock.Children.Add(updateNotice);
+            DockPanel.SetDock(Downloads, Dock.Bottom); dock.Children.Add(Downloads);
             dock.Children.Add(body); Content = dock; root = dock;
             Res(navigationError, TextBlock.BackgroundProperty, "WarnBg"); Res(navigationError, TextBlock.ForegroundProperty, "WarnText");
             Res(body, Panel.BackgroundProperty, "Surface"); Res(bar, Panel.BackgroundProperty, "Chrome");
@@ -78,12 +98,12 @@ namespace LocalAIAgentClient
             bar.Children.Add(left);
             tabs.VerticalAlignment = VerticalAlignment.Center; tabs.Margin = new Thickness(4, 0, 0, 0); Grid.SetColumn(tabs, 1); bar.Children.Add(tabs);
             var right = new StackPanel { Orientation = Orientation.Horizontal };
-            menu = Tool("\uE712", "窗口菜单", ShowMenu); menu.Margin = new Thickness(0, 0, 8, 0);
+            menu = Tool(ShellStyle.MenuGlyph, "窗口菜单", ShowMenu); menu.Margin = new Thickness(0, 0, 8, 0);
             right.Children.Add(menu);
-            minimize = Caption("\uE921", "最小化", false, () => SystemCommands.MinimizeWindow(this));
-            maximize = Caption("\uE922", "最大化或还原", false, () => { if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this); else SystemCommands.MaximizeWindow(this); });
+            minimize = Caption(ShellStyle.MinimizeGlyph, "最小化", false, () => SystemCommands.MinimizeWindow(this));
+            maximize = Caption(ShellStyle.MaximizeGlyph, "最大化或还原", false, () => { if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this); else SystemCommands.MaximizeWindow(this); });
             right.Children.Add(minimize); right.Children.Add(maximize);
-            right.Children.Add(Caption("\uE8BB", "关闭窗口", true, Close));
+            right.Children.Add(Caption(ShellStyle.CloseGlyph, "关闭窗口", true, Close));
             Grid.SetColumn(right, 2); bar.Children.Add(right);
             BuildNotice();
             body.Children.Add(notice); Panel.SetZIndex(notice, 2);
@@ -91,10 +111,13 @@ namespace LocalAIAgentClient
             OnStateChanged();
             Loaded += (_, __) => Run(() => {
                 SystemEvents.PowerModeChanged += PowerChanged; SystemEvents.UserPreferenceChanged += PreferenceChanged;
+                healthTimer.Tick += (_, e) => Run(CheckHealth);
                 Backend.Changed += HostChanged; Backend.Progress += InstallProgress;
                 if (link != null) Receive(link);
                 else if (File.Exists(ModeFile)) Switch(File.ReadAllText(ModeFile) == "relay", false);
                 else Welcome();
+                if (firstWindow && Environment.GetEnvironmentVariable("LOCAL_AI_CLIENT_SKIP_UPDATE_CHECK") != "1")
+                    Run(() => CheckUpdate(false));
             });
             Activated += (_, __) => App.Recent = this;
             SizeChanged += (_, __) => UpdateBar();
@@ -107,9 +130,14 @@ namespace LocalAIAgentClient
                         Hide();
                     }
                 }
+                if (!e.Cancel && firstWindow) {
+                    (fullscreen ? beforeFullscreen : WindowPlacement.Capture(Handle))?.Save();
+                    SaveNodes();
+                }
             };
             Closed += (_, __) => {
                 SystemEvents.PowerModeChanged -= PowerChanged; SystemEvents.UserPreferenceChanged -= PreferenceChanged;
+                healthTimer.Stop();
                 closed = true; Backend.Changed -= HostChanged; Backend.Progress -= InstallProgress;
                 foreach (var page in pages.ToArray()) page.Dispose();
                 if (App.Recent == this) App.Recent = App.Windows.OfType<ShellWindow>().FirstOrDefault(w => w != this);
@@ -143,9 +171,27 @@ namespace LocalAIAgentClient
             Dispatcher.BeginInvoke(new Action(() => { systemDark = ShellStyle.SystemDark(); themeSignature = null; UpdateBar(); }));
         }
 
+        private IntPtr MaximizeHitTest(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            const int wmNcHitTest = 0x84, wmNcMouseMove = 0xA0, wmNcMouseLeave = 0x2A2, htMaxButton = 9;
+            if (message == wmNcMouseMove || message == wmNcMouseLeave) {
+                var hover = message == wmNcMouseMove && wParam.ToInt64() == htMaxButton;
+                if (hover != Equals(maximize.Tag, "native-hover")) maximize.Tag = hover ? "native-hover" : null;
+            }
+            if (message == wmNcHitTest && !fullscreen && maximize?.IsVisible == true) {
+                var packed = lParam.ToInt64();
+                var point = maximize.PointFromScreen(new Point((short)packed, (short)(packed >> 16)));
+                if (new Rect(maximize.RenderSize).Contains(point)) {
+                    handled = true;
+                    return (IntPtr)htMaxButton;
+                }
+            }
+            return IntPtr.Zero;
+        }
+
         private void OnStateChanged()
         {
-            ((TextBlock)maximize.Content).Text = WindowState == WindowState.Maximized ? "" : "";
+            ((TextBlock)maximize.Content).Text = WindowState == WindowState.Maximized ? ShellStyle.RestoreGlyph : ShellStyle.MaximizeGlyph;
             // In a normal window the WebView2 child HWND and title-bar buttons must leave
             // the chrome's resize hit area free, including the corners.
             if (fullscreen) root.Margin = new Thickness(0);
@@ -205,13 +251,38 @@ namespace LocalAIAgentClient
             }
             Item("新建窗口", "Ctrl+N", () => App.NewWindow()); Item("刷新", "Ctrl+R", Refresh); Item("页内查找", "Ctrl+F", Find);
             Item("全屏", "F11", Fullscreen); Item("本机", "Ctrl+1", () => Switch(false, true)); Item("远程", "Ctrl+2", () => Switch(true, true));
+            Item("检查客户端更新", "", () => Run(() => CheckUpdate(true)));
             Item("取消当前页下载", "", () => Current?.CancelDownloads()); Item("关闭窗口", "Ctrl+W", Close);
             m.IsOpen = true;
         }
 
+        private async Task CheckUpdate(bool manual)
+        {
+            try {
+                if (checkingUpdate == null) checkingUpdate = FetchUpdate();
+                var latest = await checkingUpdate;
+                if (closed) return;
+                availableVersion = latest;
+                updateNotice.Visibility = latest == null ? Visibility.Collapsed : Visibility.Visible;
+                if (latest != null) updateNotice.Content = $"Windows 客户端 {latest} 可用 · 打开下载页";
+                else if (manual) MessageBox.Show(this, $"当前已是最新版本 {DesktopApp.Version}。", Title);
+            } catch (Exception ex) {
+                if (manual && !closed) Error(ex);
+                else DesktopApp.Log("检查 Windows 客户端更新", ex);
+            } finally { checkingUpdate = null; }
+        }
+
+        private static async Task<Version> FetchUpdate()
+        {
+            using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) }) {
+                http.DefaultRequestHeaders.UserAgent.ParseAdd(DesktopApp.UserAgent);
+                return await ClientUpdates.FindAsync(http, new Version(DesktopApp.Version));
+            }
+        }
+
         private void Fullscreen()
         {
-            if (!fullscreen) { savedState = WindowState; WindowState = WindowState.Normal; WindowStyle = WindowStyle.None; WindowState = WindowState.Maximized; }
+            if (!fullscreen) { beforeFullscreen = WindowPlacement.Capture(Handle); savedState = WindowState; WindowState = WindowState.Normal; WindowStyle = WindowStyle.None; WindowState = WindowState.Maximized; }
             else { WindowState = WindowState.Normal; WindowStyle = WindowStyle.SingleBorderWindow; WindowState = savedState; }
             fullscreen = !fullscreen; bar.Visibility = fullscreen ? Visibility.Collapsed : Visibility.Visible; OnStateChanged();
         }
@@ -255,8 +326,8 @@ namespace LocalAIAgentClient
             btnRelay.FontWeight = modeChosen && remote ? FontWeights.SemiBold : FontWeights.Normal;
             if (!remote) { tabs.Children.Clear(); tabs.Visibility = Visibility.Collapsed; barSignature = null; return; }
             tabs.Visibility = Visibility.Visible;
-            var count = Math.Max(1, (int)((ActualWidth - 424) / 146));
-            var labelWidth = ActualWidth < 700 ? 64 : 96;
+            var count = Math.Max(1, (int)((ActualWidth - ReservedTabSpace) / NodeTabWidth));
+            var labelWidth = ActualWidth < CompactWindowWidth ? CompactLabelWidth : NormalLabelWidth;
             var visible = nodes.Take(count).ToList();
             if (Current?.Node != null && !visible.Contains(Current) && visible.Count > 0) visible[visible.Count-1] = Current;
             var sig = string.Join("|", nodes.Select(p => p.Profile)) + ":" + Current?.Profile + ":" + count + ":" + labelWidth;
@@ -267,14 +338,14 @@ namespace LocalAIAgentClient
                 var active = Current == p;
                 var text = new TextBlock { Text = p.Label, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = labelWidth };
                 var select = Styled("TabLabel", text, label, () => ActivatePage(p));
-                var close = Styled("TabClose", Glyph("", 9), "关闭 " + label, () => CloseNode(p));
+                var close = Styled("TabClose", Glyph(ShellStyle.CloseTabGlyph, 9), "关闭 " + label, () => CloseNode(p));
                 select.Tag = close.Tag = active ? "on" : "off";
                 if (active) { select.FontWeight = FontWeights.SemiBold; AutomationProperties.SetItemStatus(select, "已选中"); }
                 tabs.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 4, 0), Children = { select, close } });
             }
             if (nodes.Count > visible.Count) {
                 Button more = null;
-                more = Tool("", "更多节点", () => {
+                more = Tool(ShellStyle.MoreTabsGlyph, "更多节点", () => {
                     var m = NewMenu(more);
                     foreach (var p in nodes.Except(visible)) {
                         var item = new MenuItem { Header = p.Label + " · " + App.Accounts.Find(p.Account)?.email };
@@ -282,7 +353,7 @@ namespace LocalAIAgentClient
                     } m.IsOpen = true;
                 }); tabs.Children.Add(more);
             }
-            tabs.Children.Add(Tool("", "添加节点或账号", SelectAccount));
+            tabs.Children.Add(Tool(ShellStyle.AddTabGlyph, "添加节点或账号", SelectAccount));
         }
 
         // ---- first-run and status pages ----
@@ -339,7 +410,7 @@ namespace LocalAIAgentClient
 
         private void Welcome()
         {
-            if (Current != null) Current.View.Visibility = Visibility.Collapsed;
+            Current?.Hide();
             navigationError.Visibility = Visibility.Collapsed;
             SetBusy(false); status.Visibility = Visibility.Collapsed;
             welcome.Visibility = Visibility.Visible; notice.Visibility = Visibility.Visible;
@@ -365,7 +436,7 @@ namespace LocalAIAgentClient
 
         private void NoticeWithIcon(NoticeKind kind, string icon, string heading, string text, string note, params (string label, Action action)[] choices)
         {
-            if (Current != null) Current.View.Visibility = Visibility.Collapsed;
+            Current?.Hide();
             navigationError.Visibility = Visibility.Collapsed;
             welcome.Visibility = Visibility.Collapsed; status.Visibility = Visibility.Visible; notice.Visibility = Visibility.Visible;
             title.Text = heading; text = CleanLog(text); detail.Text = text; hint.Text = note ?? "";
@@ -403,8 +474,12 @@ namespace LocalAIAgentClient
         internal async void Run(Func<Task> task)
         {
             try { await task(); }
-            catch (Exception ex) { if (!closed) Error(ex); }
+            catch (Exception ex) { if (!closed && App.BrowserReady?.IsFaulted != true) Error(ex); }
         }
-        internal void Error(Exception ex) => MessageBox.Show(this, ex.Message, "Local AI Agent", MessageBoxButton.OK, MessageBoxImage.Error);
+        internal void Error(Exception ex)
+        {
+            DesktopApp.Log("窗口操作失败", ex);
+            MessageBox.Show(this, ex.Message, "Local AI Agent", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 }

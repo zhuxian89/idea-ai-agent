@@ -49,6 +49,7 @@ namespace LocalAIAgentClient
                 // A new client has no saved accounts yet.
             } catch (Exception ex) when (ex is CryptographicException || ex is IOException || ex is UnauthorizedAccessException ||
                 ex is InvalidDataException || ex is InvalidCastException || ex is ArgumentException || ex is InvalidOperationException || ex is FormatException || ex is OverflowException) {
+                DesktopApp.Log("读取已保存的 Relay 账号", ex);
                 LoadError = ex.Message;
             }
         }
@@ -100,19 +101,24 @@ namespace LocalAIAgentClient
                 Remember(new Account { id = id, email = old.email }, cookie);
         }
 
-        private sealed class Node { public string id { get; set; } public string name { get; set; } }
-        internal async Task<(Account account, string name)> Verify(string cookie, string node)
+        internal sealed class Node { public string id { get; set; } public string name { get; set; } }
+        internal async Task<(Account account, List<Node> nodes)> Verify(string cookie, bool listNodes)
         {
             using (var handler = new HttpClientHandler { AllowAutoRedirect = false }) {
                 handler.CookieContainer.Add(Routes.Relay, new Cookie(CookieName, cookie, "/"));
-                using (var http = new HttpClient(handler) { BaseAddress = Routes.Relay }) {
+                using (var http = new HttpClient(handler) { BaseAddress = Routes.Relay, Timeout = TimeSpan.FromSeconds(10) }) {
                     http.DefaultRequestHeaders.UserAgent.ParseAdd(DesktopApp.UserAgent);
-                    var account = json.Deserialize<Account>(await http.GetStringAsync("api/auth/me"));
-                    if (string.IsNullOrEmpty(account?.id) || string.IsNullOrEmpty(account.email)) throw new InvalidDataException("请重新登录 Relay。");
-                    if (node == null) return (account, null);
-                    var found = json.Deserialize<List<Node>>(await http.GetStringAsync("api/nodes")).Find(n => n.id == node);
-                    if (found == null) throw new InvalidDataException("此账号的节点列表中没有这台设备。");
-                    return (account, string.IsNullOrEmpty(found.name) ? found.id : found.name);
+                    using (var response = await http.GetAsync("api/auth/me")) {
+                        if (response.StatusCode == HttpStatusCode.Unauthorized || response.StatusCode == HttpStatusCode.Forbidden ||
+                            response.StatusCode == HttpStatusCode.Redirect) return (null, null);
+                        response.EnsureSuccessStatusCode();
+                        var account = json.Deserialize<Account>(await response.Content.ReadAsStringAsync());
+                        if (string.IsNullOrEmpty(account?.id) || string.IsNullOrEmpty(account.email))
+                            throw new InvalidDataException("Relay 返回的账号信息不完整。");
+                        var nodes = listNodes ? json.Deserialize<List<Node>>(await http.GetStringAsync("api/nodes")) : null;
+                        if (listNodes && nodes == null) throw new InvalidDataException("Relay 返回的节点列表为空。");
+                        return (account, nodes);
+                    }
                 }
             }
         }

@@ -50,6 +50,8 @@ namespace LocalAIAgentClient
         internal bool Local => Profile == "local";
         internal bool Popup => Window != Shell;
         internal bool Foreground => Window.IsActive && (Popup || (Shell.Current == this && Shell.ShowingPage));
+        internal readonly DownloadTray Downloads;
+        private bool suspending;
         private readonly List<CoreWebView2DownloadOperation> downloads = new List<CoreWebView2DownloadOperation>();
         private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 280000000 };
         private string scriptId;
@@ -61,11 +63,37 @@ namespace LocalAIAgentClient
         internal BrowserPage(ShellWindow shell, Window window, string profile, bool priv, Uri origin, string account = null, string node = null)
         {
             Shell = shell; Window = window; Profile = profile; Private = priv; Origin = origin; Account = account; Node = node;
+            Downloads = Popup ? new DownloadTray() : shell.Downloads;
             View = Popup ? new WebView2() : new WorkbenchView(shell);
+        }
+
+        internal void Show()
+        {
+            if (Node != null && Core.IsSuspended) Core.Resume();
+            View.Visibility = Visibility.Visible;
+        }
+
+        internal void Hide()
+        {
+            View.Visibility = Visibility.Collapsed;
+            if (Node != null) View.Dispatcher.BeginInvoke(new Action(() => Shell.Run(SuspendIfHidden)),
+                System.Windows.Threading.DispatcherPriority.ContextIdle);
+        }
+
+        internal async Task SuspendIfHidden()
+        {
+            if (Node == null || Popup || Disposed || suspending || View.Visibility == Visibility.Visible ||
+                downloads.Count != 0 || Core.IsSuspended) return;
+            suspending = true;
+            try {
+                if (await Core.TrySuspendAsync() && !Disposed && View.Visibility == Visibility.Visible) Core.Resume();
+            } finally { suspending = false; }
         }
 
         internal async Task Initialize()
         {
+            await DesktopApp.Instance.BrowserReady;
+            if (Disposed) return;
             if (Private && !Popup) PickerSessions = DesktopApp.Instance.Accounts.Saved.ToDictionary(a => a.id, a => a.session);
             var env = DesktopApp.Instance.Browser;
             var options = env.CreateCoreWebView2ControllerOptions();
@@ -97,6 +125,7 @@ namespace LocalAIAgentClient
                 Loaded = e.IsSuccess && e.HttpStatusCode < 400;
                 if (Loaded) LastDocument = Address;
                 Shell.UpdateBar();
+                await SuspendIfHidden();
                 if (!Local && !Popup && Node == null && Address?.AbsolutePath == "/nodes" && Shell.Current == this)
                     await Shell.VerifyPicker(this, PendingTarget);
             });
@@ -181,11 +210,13 @@ namespace LocalAIAgentClient
             var file = Path.Combine(dir, name);
             e.ResultFilePath = file;
             downloads.Add(op);
+            var endProgress = Downloads.Track(op, name);
             if (Local && !Popup && Navigation.ConfirmDownload(new Uri(op.Uri))) Shell.DownloadStarted(this);
             void Finished(object _, object __) {
                 if (op.State == CoreWebView2DownloadState.InProgress) return;
                 op.StateChanged -= Finished;
                 downloads.Remove(op);
+                endProgress();
                 Shell.Run(async () => {
                     try {
                         if (Disposed) return;
@@ -196,7 +227,7 @@ namespace LocalAIAgentClient
                             if (target != null) await Task.Run(() => File.Copy(file, target, true));
                         } else if (op.InterruptReason != CoreWebView2DownloadInterruptReason.UserCanceled)
                             throw new IOException("下载中断：" + op.InterruptReason);
-                    } finally { Directory.Delete(dir, true); }
+                    } finally { Directory.Delete(dir, true); await SuspendIfHidden(); }
                 });
             }
             op.StateChanged += Finished;

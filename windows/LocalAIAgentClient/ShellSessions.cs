@@ -19,6 +19,8 @@ namespace LocalAIAgentClient
         private Uri restore;
         private bool signing, closed, remote, modeChosen;
         private int revision, probe;
+        private readonly System.Windows.Threading.DispatcherTimer healthTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        private bool checkingHealth, previousHealthCheckFailed;
         private string installError;
         private bool accountWarningShown;
         private LocalBackend Backend => App.Backend;
@@ -45,7 +47,10 @@ namespace LocalAIAgentClient
         {
             var popup = new Window { Owner = this, Title = Title, Width = 900, Height = 640 };
             var page = new BrowserPage(this, popup, parent.Profile, parent.Private, parent.Origin, parent.Account, parent.Node);
-            popup.Content = page.View; popup.Closed += (_, __) => page.Dispose();
+            var dock = new DockPanel();
+            popup.Resources = Resources;
+            DockPanel.SetDock(page.Downloads, Dock.Bottom); dock.Children.Add(page.Downloads); dock.Children.Add(page.View);
+            popup.Content = dock; popup.Closed += (_, __) => page.Dispose();
             popup.Activated += (_, __) => App.Recent = this; popup.Show();
             try { await page.Initialize(); return page; } catch { popup.Close(); throw; }
         }
@@ -53,14 +58,17 @@ namespace LocalAIAgentClient
         internal void ActivatePage(BrowserPage p)
         {
             if (closed || p.Disposed) return;
-            if (Current != p) { revision++; if (Current != null) Current.View.Visibility = Visibility.Collapsed; }
+            p.Show();
+            if (Current != p) { revision++; Current?.Hide(); }
             navigationError.Visibility = Visibility.Collapsed;
             Current = p; remote = !p.Local;
-            if (remote) lastRelay = p;
-            notice.Visibility = Visibility.Collapsed; p.View.Visibility = Visibility.Visible;
+            if (remote) { lastRelay = p; healthTimer.Stop(); }
+            else if (connected != null) healthTimer.Start();
+            notice.Visibility = Visibility.Collapsed; SetBusy(false);
             if (p.Node != null) {
                 if (!nodes.Contains(p)) nodes.Add(p);
                 recent.Remove(p); recent.Add(p);
+                rememberNodes = true;
             }
             UpdateBar();
         }
@@ -69,7 +77,7 @@ namespace LocalAIAgentClient
         {
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             Activate();
-            if (link != null) { modeChosen = true; remote = true; Run(() => StartPicker(Current?.Account ?? App.Accounts.Saved.FirstOrDefault()?.id, link)); }
+            if (link != null) { modeChosen = true; remote = true; healthTimer.Stop(); Run(() => StartPicker(Current?.Account ?? App.Accounts.Saved.FirstOrDefault()?.id, link)); }
         }
 
         private void Switch(bool relay, bool persist)
@@ -77,12 +85,13 @@ namespace LocalAIAgentClient
             if (persist) File.WriteAllText(ModeFile, relay ? "relay" : "local");
             modeChosen = true; revision++; remote = relay;
             if (relay) {
+                healthTimer.Stop();
                 if (lastRelay != null && !lastRelay.Disposed && (lastRelay == picker || nodes.Contains(lastRelay))) ActivatePage(lastRelay);
                 else if (recent.Count > 0) ActivatePage(recent.Last());
                 else if (picker != null) ActivatePage(picker);
-                else Run(() => StartPicker(App.Accounts.Saved.FirstOrDefault()?.id));
+                else Run(EnterRemote);
             } else {
-                if (Current != local && Current != null) Current.View.Visibility = Visibility.Collapsed;
+                if (Current != local) Current?.Hide();
                 Current = local;
                 if (local != null && local.Loaded) ActivatePage(local);
                 else Notice(NoticeKind.Busy, "正在连接本机后台…", "", "正在检测这台电脑上的后台");
@@ -90,7 +99,22 @@ namespace LocalAIAgentClient
             }
         }
 
-        private void HostChanged() { if (modeChosen && !remote && !closed && !closeAfterInstall) Run(Discover); }
+        private void HostChanged() { if (modeChosen && !remote && !closed && !closeAfterInstall) Run(() => Discover()); }
+        private async Task CheckHealth()
+        {
+            if (checkingHealth || remote || closed || Backend.Installing || Backend.Starting) return;
+            var generation = probe;
+            var wasConnected = connected != null;
+            checkingHealth = true;
+            try {
+                var running = await Backend.Probe.Running(connected ?? Backend.Read());
+                if (generation != probe || remote || closed || closeAfterInstall) return;
+                bool confirmDisconnect = wasConnected && !running && previousHealthCheckFailed;
+                previousHealthCheckFailed = wasConnected && !running;
+                if (confirmDisconnect || (!wasConnected && running)) await Discover(confirmDisconnect);
+            } finally { checkingHealth = false; }
+        }
+
         private void InstallProgress()
         {
             if (closeAfterInstall && !Backend.Installing) { Close(); return; }
@@ -106,48 +130,68 @@ namespace LocalAIAgentClient
             detail.ScrollToEnd();
         }
 
-        private async Task Discover()
+        private async Task Discover(bool confirmDisconnect = false)
         {
             var generation = ++probe;
             if (Backend.Installing) { InstallProgress(); return; }
+            if (Backend.Starting) {
+                Notice(NoticeKind.Busy, "正在启动本机后台…", "", "启动后会自动连接");
+                return;
+            }
             var host = Backend.Read();
-            bool running = await Backend.Running(host);
+            bool running = await Backend.Probe.Running(host);
+            await App.BrowserReady;
             if (closed || remote || generation != probe) return;
+            bool sameHost = connected != null && connected.url == host?.url && connected.token == host.token;
+            if (!running && sameHost && !confirmDisconnect) {
+                // File notifications and wake-ups can arrive during the same brief outage.
+                // Let consecutive timer ticks confirm the loss before replacing the page.
+                healthTimer.Start();
+                return;
+            }
+            previousHealthCheckFailed = false;
             if (running) {
+                Backend.Connected();
                 if (local == null) {
                     var p = await NewPage("local", host.Origin);
                     if (closed || remote || generation != probe) { RemovePage(p); return; }
                     local = p;
                 }
                 ActivatePage(local);
-                if (connected?.url == host.url && connected?.token == host.token && (local.Loaded || signing)) return;
+                if (sameHost && (local.Loaded || signing)) return;
                 local.Navigation.Renewal.Completed();
                 await Login(host, restore ?? local.LastDocument);
                 return;
             }
+            bool wasConnected = connected != null;
             connected = null;
+            signing = false;
             if (local != null) local.Loaded = false;
-            if (Backend.Executable() != null) Notice(NoticeKind.Idle, "本机后台尚未运行", "", "后台已安装，启动后即可使用", ("启动本机后台", StartBackend), ("切换到远程", () => Switch(true, true)));
-            else if (Backend.Attempted) Notice(NoticeKind.Error, installError == null ? "本机后台尚未安装" : "本机后台安装失败",
+            if (Backend.StartError != null || wasConnected || Backend.Executable() != null) {
+                healthTimer.Start();
+                if (Backend.StartError != null) Notice(NoticeKind.Error, "本机后台启动失败", Backend.StartError.Message, null,
+                    ("重新启动", StartBackend), ("重新检测", HostChanged));
+                else Notice(NoticeKind.Idle, "本机后台尚未运行", "", "后台已安装，启动后即可使用", ("启动本机后台", StartBackend), ("切换到远程", () => Switch(true, true)));
+                return;
+            }
+            healthTimer.Stop();
+            if (Backend.Attempted) Notice(NoticeKind.Error, installError == null ? "本机后台尚未安装" : "本机后台安装失败",
                 installError == null ? Backend.Log : installError + (string.IsNullOrEmpty(Backend.Log) ? "" : "\n\n" + Backend.Log),
                 installError == null ? "需要先安装后台，客户端才能连接这台电脑" : "安装没有完成，可以重试或复制命令手动安装", ("重试安装", Install), ("复制安装命令", () => Clipboard.SetText(LocalBackend.Command)));
             else Install();
         }
 
-        private void StartBackend()
-        {
-            Backend.Start();
-            Notice(NoticeKind.Busy, "正在启动本机后台…", "", "启动后会自动连接", ("重新检测", HostChanged));
-        }
+        private void StartBackend() => Run(Backend.Start);
         private void Install() => Run(async () => {
             installError = null;
             try { await Backend.Install(); }
-            catch (Exception ex) { installError = ex.Message; if (!remote && !closed && !closeAfterInstall) await Discover(); }
+            catch (Exception ex) { DesktopApp.Log("安装本机后台", ex); installError = ex.Message; if (!remote && !closed && !closeAfterInstall) await Discover(); }
         });
 
         private async Task Login(Host host, Uri target)
         {
             connected = host; signing = true;
+            if (!remote) healthTimer.Start();
             restore = Routes.Restore(host.Origin, target);
             if (local.Origin != host.Origin) await local.SetOrigin(host.Origin);
             if (!closed && connected == host) local.Core.Navigate(Routes.SignIn(host.Origin, host.token).AbsoluteUri);
@@ -223,11 +267,23 @@ namespace LocalAIAgentClient
                     "Local AI Agent", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             var generation = ++revision;
-            var p = await NewPage("picker-" + Guid.NewGuid().ToString("N"), Routes.Relay, account, priv: true);
-            if (closed || !remote || revision != generation) { RemovePage(p); return; }
-            App.Accounts.Apply(p.Core, App.Accounts.Find(account)); p.PendingTarget = target;
+            BrowserPage p = null;
+            try {
+                p = await NewPage("picker-" + Guid.NewGuid().ToString("N"), Routes.Relay, account, priv: true);
+                if (closed || !remote || revision != generation) { RemovePage(p); return; }
+                App.Accounts.Apply(p.Core, App.Accounts.Find(account));
+                p.PendingTarget = target;
+                p.Core.Navigate(new Uri(Routes.Relay, "login").AbsoluteUri);
+            } catch (Exception ex) {
+                if (p != null) RemovePage(p);
+                if (closed || !remote || revision != generation) return;
+                DesktopApp.Log("打开节点选择页", ex);
+                noticeChoices = null;
+                Notice(NoticeKind.Error, "无法打开节点选择页", ex.Message, null,
+                    ("重新打开", () => Run(() => StartPicker(account, target))), ("切换到本机", () => Switch(false, true)));
+                return;
+            }
             var old = picker; picker = p; ActivatePage(p); if (old != null) RemovePage(old);
-            p.Core.Navigate(new Uri(Routes.Relay, "login").AbsoluteUri);
         }
 
         internal void RouteNode(BrowserPage source, Uri uri)
@@ -245,10 +301,11 @@ namespace LocalAIAgentClient
             var cookie = await RelayAccounts.Session(p.Core);
             if (cookie == null) throw new InvalidDataException("请重新登录 Relay。");
             var id = Routes.Node(target);
-            var selection = await App.Accounts.Verify(cookie.Value, id);
+            var selection = await App.Accounts.Verify(cookie.Value, id != null);
             if (closed || generation != revision || Current != p || p.Address != address) return;
             var verified = await RelayAccounts.Session(p.Core);
             if (closed || generation != revision || Current != p || p.Address != address || verified?.Value != cookie.Value) return;
+            if (selection.account == null) throw new InvalidDataException("请重新登录 Relay。");
             p.PickerSessions.TryGetValue(selection.account.id, out var original);
             var latest = App.Accounts.Find(selection.account.id)?.session;
             if (latest != original && latest != verified.Value) throw new InvalidDataException("此账号已重新登录，请重新打开节点选择页。");
@@ -256,13 +313,14 @@ namespace LocalAIAgentClient
             p.PickerSessions[selection.account.id] = verified.Value; p.Account = selection.account.id;
             if (id == null) return;
             var explicitTarget = p.PendingTarget != null; p.PendingTarget = null;
+            var selected = selection.nodes.Find(n => n.id == id) ?? throw new InvalidDataException("此账号的节点列表中没有这台设备。");
             var profile = Routes.Profile(p.Account, id);
-            var found = pages.Find(page => page.Profile == profile);
+            var found = pages.Find(page => page.Profile == profile && page.Label != null);
             if (found == null) {
                 found = await NewPage(profile, Routes.Relay, p.Account, id);
                 if (closed || generation != revision || Current != p) { RemovePage(found); return; }
                 App.Accounts.Apply(found.Core, App.Accounts.Find(p.Account));
-                found.Label = selection.name; ActivatePage(found); found.Core.Navigate(target.AbsoluteUri);
+                found.Label = string.IsNullOrEmpty(selected.name) ? selected.id : selected.name; ActivatePage(found); found.Core.Navigate(target.AbsoluteUri);
             } else { ActivatePage(found); if (explicitTarget) found.Core.Navigate(target.AbsoluteUri); }
         }
 

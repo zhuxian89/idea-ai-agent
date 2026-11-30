@@ -4,6 +4,12 @@
     <Compile Include="../LocalAIAgentClient/Routes.cs" Link="Routes.cs"/>
     <Compile Include="../LocalAIAgentClient/LocalDiscovery.cs" Link="LocalDiscovery.cs"/>
     <Compile Include="../LocalAIAgentClient/LocalNavigation.cs" Link="LocalNavigation.cs"/>
+    <Compile Include="../LocalAIAgentClient/ClientLog.cs" Link="ClientLog.cs"/>
+    <Compile Include="../LocalAIAgentClient/ClientState.cs" Link="ClientState.cs"/>
+    <Compile Include="../LocalAIAgentClient/RemoteSession.cs" Link="RemoteSession.cs"/>
+    <Compile Include="../LocalAIAgentClient/WindowPlacement.Bounds.cs" Link="WindowPlacement.Bounds.cs"/>
+    <Compile Include="../LocalAIAgentClient/BackendProbe.cs" Link="BackendProbe.cs"/>
+    <Compile Include="../LocalAIAgentClient/ClientUpdates.cs" Link="ClientUpdates.cs"/>
     <None Include="../../tests/desktop-client/contract.json" Link="contract.json" CopyToOutputDirectory="PreserveNewest"/>
   </ItemGroup>
 </Project>

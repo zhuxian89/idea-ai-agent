@@ -66,12 +66,24 @@ try {
         $previous = Await-UI ($core.ExecuteScriptAsync("localStorage.getItem('same-key')"))
         if ($previous -ne 'null') { throw "Storage leaked into $name" }
         [void](Await-UI ($core.ExecuteScriptAsync("localStorage.setItem('same-key','$name')")))
+        if ($name -notin 'local','picker-test') {
+            [void](Await-UI ($core.ExecuteScriptAsync("window.draft = 'unsaved'")))
+            $view.Visibility = [Windows.Visibility]::Collapsed
+            [Windows.Forms.Application]::DoEvents()
+            if (-not (Await-UI ($core.TrySuspendAsync())) -or -not $core.IsSuspended) { throw "Hidden node did not suspend: $name" }
+        }
     }
     foreach ($view in $views) {
+        if ($view.Visibility -eq [Windows.Visibility]::Collapsed) {
+            $view.CoreWebView2.Resume()
+            $view.Visibility = [Windows.Visibility]::Visible
+            $draft = Await-UI ($view.CoreWebView2.ExecuteScriptAsync("window.draft === 'unsaved'"))
+            if ($draft -ne 'true') { throw 'The resumed node lost its in-memory draft' }
+        }
         $value = (Await-UI ($view.CoreWebView2.ExecuteScriptAsync("localStorage.getItem('same-key')"))) | ConvertFrom-Json
         if ($value -ne $view.CoreWebView2.Profile.ProfileName) { throw 'Profile storage value changed' }
     }
-    Write-Output 'Passed: one environment, local profile, private picker, ten node profiles, independent storage values.'
+    Write-Output 'Passed: one environment, local profile, private picker, ten node profiles, independent storage values, hidden node suspension and resumed drafts.'
 } finally {
     foreach ($view in $views) { $view.Dispose() }
     if ($window) { $window.Close() }

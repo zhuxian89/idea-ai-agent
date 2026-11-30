@@ -14,6 +14,8 @@ namespace LocalAIAgentClient
     // Visual language of the native shell: palette, control templates and vector icons.
     internal static class ShellStyle
     {
+        internal const string MenuGlyph = "\uE712", MinimizeGlyph = "\uE921", MaximizeGlyph = "\uE922", RestoreGlyph = "\uE923";
+        internal const string CloseGlyph = "\uE8BB", CloseTabGlyph = "\uE711", MoreTabsGlyph = "\uE70D", AddTabGlyph = "\uE710";
         internal const string IconFont = "Segoe Fluent Icons, Segoe MDL2 Assets";
         internal const string TextFont = "Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI, Microsoft YaHei";
 
@@ -72,6 +74,7 @@ namespace LocalAIAgentClient
       <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center' TextElement.Foreground='{TemplateBinding Foreground}'/>
     </Border>
     <ControlTemplate.Triggers>
+      <Trigger Property='Tag' Value='native-hover'><Setter TargetName='Box' Property='Background' Value='{DynamicResource Hover}'/></Trigger>
       <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Box' Property='Background' Value='{DynamicResource Hover}'/></Trigger>
       <Trigger Property='IsPressed' Value='True'><Setter TargetName='Box' Property='Background' Value='{DynamicResource Pressed}'/></Trigger>
     </ControlTemplate.Triggers>

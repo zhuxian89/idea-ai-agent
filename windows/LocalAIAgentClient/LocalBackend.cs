@@ -1,10 +1,9 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Net;
-using System.Net.Http;
 using System.Reflection;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 
@@ -20,7 +19,11 @@ namespace LocalAIAgentClient
         private readonly Dispatcher ui;
         private FileSystemWatcher watch;
         private readonly DispatcherTimer refreshTimer;
-        private readonly HttpClient client = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(2) };
+        internal readonly BackendProbe Probe = new BackendProbe();
+        internal static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(20);
+        private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
+        internal bool Starting { get; private set; }
+        internal Exception StartError { get; private set; }
         private string stage;
         private Process download;
         private bool skipStart;
@@ -65,21 +68,27 @@ namespace LocalAIAgentClient
         internal Host Read() => discovery.Read();
         internal string Executable() => discovery.Executable();
 
-        internal async Task<bool> Running(Host host)
+        internal async Task Start()
         {
-            if (host == null) return false;
+            if (Starting) return;
+            Starting = true;
+            StartError = null;
+            Changed?.Invoke();
             try {
-                using (var response = await client.GetAsync(host.Origin, HttpCompletionOption.ResponseHeadersRead))
-                    return response.StatusCode == HttpStatusCode.Unauthorized;
-            } catch (HttpRequestException) { return false; }
-            catch (TaskCanceledException) { return false; }
+                var exe = Executable() ?? throw new FileNotFoundException("没有找到已安装的本机后台。");
+                using (Process.Start(new ProcessStartInfo(exe, "-no-browser") { UseShellExecute = false, CreateNoWindow = true })) { }
+                await Probe.WaitForStart(Read, StartTimeout, lifetime.Token);
+            } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+                return;
+            } catch (Exception ex) {
+                StartError = ex;
+            } finally {
+                Starting = false;
+                if (StartError != null) DesktopApp.Log("启动本机后台", StartError);
+                if (!lifetime.IsCancellationRequested) Changed?.Invoke();
+            }
         }
-
-        internal void Start()
-        {
-            var exe = Executable() ?? throw new FileNotFoundException("没有找到已安装的本机后台。");
-            using (Process.Start(new ProcessStartInfo(exe, "-no-browser") { UseShellExecute = false, CreateNoWindow = true })) { }
-        }
+        internal void Connected() => StartError = null;
 
         internal void Cancel()
         {
@@ -105,6 +114,7 @@ namespace LocalAIAgentClient
             Log = "";
             var work = Path.Combine(Path.GetTempPath(), "LocalAIAgentClient-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
+            bool launch;
             stage = work;
             try {
                 foreach (var file in new[] { "install.ps1", "download.ps1" }) {
@@ -141,7 +151,7 @@ Set-Location -LiteralPath $env:LOCAL_AI_CLIENT_INSTALL_WORK
                 try { await Task.Run(() => download.WaitForExit()); } finally { clock.Stop(); }
                 if (File.Exists(Path.Combine(work, "cancelled"))) { Log += "下载已取消。"; return; }
                 if (download.ExitCode != 0) throw new InvalidOperationException("安装失败，退出码 " + download.ExitCode);
-                if (!skipStart) Start();
+                launch = !skipStart;
             } finally {
                 stage = null;
                 download?.Dispose(); download = null;
@@ -150,8 +160,9 @@ Set-Location -LiteralPath $env:LOCAL_AI_CLIENT_INSTALL_WORK
                 catch (UnauthorizedAccessException ex) { Log += Environment.NewLine + ex.Message; }
                 Progress?.Invoke(); Changed?.Invoke();
             }
+            if (launch) await Start();
         }
 
-        public void Dispose() { watch?.Dispose(); refreshTimer.Stop(); client.Dispose(); }
+        public void Dispose() { lifetime.Cancel(); watch?.Dispose(); refreshTimer.Stop(); Probe.Dispose(); lifetime.Dispose(); }
     }
 }
