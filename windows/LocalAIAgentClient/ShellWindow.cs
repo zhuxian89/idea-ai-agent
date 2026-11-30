@@ -19,6 +19,7 @@ namespace LocalAIAgentClient
 
     internal sealed partial class ShellWindow : Window
     {
+        private static readonly Thickness ResizeFrame = new Thickness(8);
         private readonly Grid bar = new Grid { Height = 44 };
         private readonly Grid body = new Grid();
         private readonly TextBlock navigationError = new TextBlock { Padding = new Thickness(16, 8, 16, 8), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, FontSize = 12.5 };
@@ -55,7 +56,7 @@ namespace LocalAIAgentClient
             var logo = ShellStyle.Logo();
             if (logo != null) Icon = logo;
             WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 44, GlassFrameThickness = new Thickness(0, 0, 0, 1),
-                ResizeBorderThickness = SystemParameters.WindowResizeBorderThickness, CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
+                ResizeBorderThickness = ResizeFrame, CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
             ApplyPalette(ShellStyle.SystemDark(), null);
             var dock = new DockPanel { Name = "Root" };
             DockPanel.SetDock(bar, Dock.Top); dock.Children.Add(bar);
@@ -87,6 +88,7 @@ namespace LocalAIAgentClient
             BuildNotice();
             body.Children.Add(notice); Panel.SetZIndex(notice, 2);
             StateChanged += (_, __) => OnStateChanged();
+            OnStateChanged();
             Loaded += (_, __) => Run(() => {
                 SystemEvents.PowerModeChanged += PowerChanged; SystemEvents.UserPreferenceChanged += PreferenceChanged;
                 Backend.Changed += HostChanged; Backend.Progress += InstallProgress;
@@ -144,7 +146,11 @@ namespace LocalAIAgentClient
         private void OnStateChanged()
         {
             ((TextBlock)maximize.Content).Text = WindowState == WindowState.Maximized ? "" : "";
-            root.Margin = WindowState == WindowState.Maximized && !fullscreen ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
+            // In a normal window the WebView2 child HWND and title-bar buttons must leave
+            // the chrome's resize hit area free, including the corners.
+            if (fullscreen) root.Margin = new Thickness(0);
+            else if (WindowState == WindowState.Maximized) root.Margin = SystemParameters.WindowResizeBorderThickness;
+            else root.Margin = ResizeFrame;
         }
 
         internal void HandleShortcut(KeyEventArgs e)

@@ -65,6 +65,17 @@ function Click-Name($process, [string]$name) {
     if (-not $element) { throw "Control not found: $name" }
     $element.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
+function Verify-Resize($process, [string]$readyName) {
+    $window = [Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+    $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $readyName)
+    $deadline = (Get-Date).AddSeconds(20)
+    while (-not $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)) {
+        if ((Get-Date) -ge $deadline) { throw "Missing resize test page: $readyName" }
+        Start-Sleep -Milliseconds 150
+    }
+    python (Join-Path $PSScriptRoot 'verify-window-resize.py') ($process.MainWindowHandle.ToInt64())
+    if ($LASTEXITCODE -ne 0) { throw "Mouse resize failed on $readyName" }
+}
 function Stop-Client($process) {
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
 }
@@ -84,7 +95,7 @@ function Scenario([string]$name, [bool]$dark, [string]$place, [int]$wait, [scrip
 
 try {
     # First run: choose a device.
-    Scenario 'welcome-light' $false 'normal' 4 { param($r) }
+    Scenario 'welcome-light' $false 'normal' 4 { param($r) } { param($p) Verify-Resize $p '打开工作台' }
     Scenario 'welcome-dark' $true 'normal' 4 { param($r) }
     Scenario 'welcome-small' $false 'small' 4 { param($r) }
     Scenario 'welcome-max-dark' $true 'max' 4 { param($r) }
@@ -114,7 +125,7 @@ try {
             New-Item -ItemType File (Join-Path $r 'backend\local-ai-agent.exe') | Out-Null
             '{"protocol":1,"mode":"standalone","url":"http://127.0.0.1:47615","token":"test"}' | Set-Content (Join-Path $r 'remote\host.json') -NoNewline -Encoding ASCII
         }
-        Scenario 'connected-light' $false 'normal' 7 $connected
+        Scenario 'connected-light' $false 'normal' 7 $connected { param($p) Verify-Resize $p '本机，已连接' }
         Scenario 'connected-dark-max' $true 'max' 7 $connected
     } finally { if ($server -and -not $server.HasExited) { $server.Kill() } }
     # Real first-run download: frames while the standalone backend downloads.
