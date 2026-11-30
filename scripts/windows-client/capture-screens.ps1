@@ -176,6 +176,9 @@ function Scenario([string]$name, [bool]$dark, [string]$place, [int]$wait, [scrip
         Start-Sleep -Seconds $wait
         Shot $name
         if ($after) { & $after $process }
+    } catch {
+        Shot "$name-failed"
+        throw
     } finally { Stop-Client $process }
 }
 

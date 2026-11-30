@@ -3,6 +3,7 @@ import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+ATTACHMENT = "/p/test/api/file?raw=1&download=1&path=fixture.bin"
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -12,7 +13,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Location", "/")
             self.end_headers()
             return
-        if self.path == "/fixture.bin" and self.headers.get("Cookie") == "fixture=yes":
+        if self.path == ATTACHMENT and self.headers.get("Cookie") == "fixture=yes":
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream")
             self.send_header("Content-Disposition", 'attachment; filename="fixture.bin"')
@@ -25,8 +26,8 @@ class Handler(BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass  # The screenshot scenario cancels this transfer.
             return
-        body = (b"<html><body style='font:16px sans-serif;margin:40px'>Workbench fixture "
-                b"<button onclick=\"location.href='/fixture.bin'\">Download fixture</button></body></html>")
+        body = (f"<html><body style='font:16px sans-serif;margin:40px'>Workbench fixture "
+                f"<a download href='{ATTACHMENT}'>Download fixture</a></body></html>").encode()
         self.send_response(200 if self.headers.get("Cookie") == "fixture=yes" else 401)
         self.send_header("Content-Type", "text/html")
         self.end_headers()

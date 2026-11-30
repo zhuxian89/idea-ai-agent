@@ -186,6 +186,18 @@ if __name__ == "__main__":
     parser.add_argument("client", type=Path, help="LocalAIAgentClient.exe from the unpacked build")
     args = parser.parse_args()
     powershell("if (Get-Process LocalAIAgentClient -ErrorAction SilentlyContinue) { throw 'Close the client first.' }; exit 0")
-    with tempfile.TemporaryDirectory() as folder:
-        verify(args.client.resolve(strict=True), Path(folder))
+    folder = Path(tempfile.mkdtemp())
+    try:
+        verify(args.client.resolve(strict=True), folder)
+    finally:
+        # WebView2 may still be releasing profile files after the client exits.
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                shutil.rmtree(folder)
+                break
+            except PermissionError as error:
+                if error.winerror != 32 or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.1)
     print("Passed: local startup with damaged accounts, WebView2 F11 enter and exit, draft retained across a short outage, attachment 401, one renewal, repeated 401 shown, backend loss and recovery without a file change, startup timeout and retry.")
