@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { build } from "vite";
 import { chromium, expect } from "@playwright/test";
 
-test("需求理解：手机会议与桌面快速模式都交出用户编辑的文档", async (t) => {
+test("需求理解：手机快速模式与会议使用双行输入框，需求文档可交接", async (t) => {
   const dist = process.env.IDEA_COLLAB_DIST || (await mkdtemp(path.join(tmpdir(), "req-web-")));
   if (!process.env.IDEA_COLLAB_DIST) {
     t.after(() => rm(dist, { recursive: true, force: true }));
@@ -19,8 +19,8 @@ test("需求理解：手机会议与桌面快速模式都交出用户编辑的�
   }
   const browser = await chromium.launch({ headless: true, channel: "chrome" });
   t.after(() => browser.close());
-  for (const mode of ["group", "quick"]) {
-    const phone = mode === "group";
+  for (const [mode, phone] of [["quick", true], ["group", true], ["quick", false]]) {
+    const meeting = mode === "group";
     const page = await browser.newPage({
       locale: "zh-CN",
       viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
@@ -29,14 +29,14 @@ test("需求理解：手机会议与桌面快速模式都交出用户编辑的�
     page.on("pageerror", (e) => errors.push(e.message));
     await page.routeWebSocket(/\/ws(?:\?|$)/, () => {});
     const root = "project";
-    const name = phone ? "开大会" : "快速模式";
+    const name = meeting ? "开大会" : "快速模式";
     const doc = "# 需求文档\n保留会话位置";
     const confirmed = doc + "\n验收时从原消息继续。";
     const reqId = "req-example",
       childId = "run-example",
       key = "req-example-chat";
     let requirement, child, start, unrelated;
-    const agents = ["codex", "claude"].map((agent) => ({
+    const agents = ["codex", "claude", "gemini"].map((agent) => ({
       name: agent,
       installed: true,
       available: true,
@@ -63,8 +63,8 @@ test("需求理解：手机会议与桌面快速模式都交出用户编辑的�
           title: "需求理解",
           role: "primary",
           read_only: true,
-          agent: "codex",
-          model: "codex-1",
+          agent: start.requirement_model.agent,
+          model: start.requirement_model.model,
           session_key: key,
           status: "waiting_user",
           requirement: { revision: 1, version: 0, document_revision: 0 },
@@ -75,6 +75,8 @@ test("需求理解：手机会议与桌面快速模式都交出用户编辑的�
             root_id: root,
             mode: "requirement",
             title: "保留会话位置",
+            readonly_check_state: "modified",
+            readonly_check_note: "审核期间检测到工作区文件变更：docs/README.md",
             task_prompt: start.task_prompt,
             current_step: "requirement",
             status: "waiting_user",
@@ -98,7 +100,7 @@ test("需求理解：手机会议与桌面快速模式都交出用户编辑的�
         requirement.run.updated_at = touch();
         if (body.action === "message") {
           assert.match(body.text, /从原消息/);
-          assert.equal(body.agent, "codex");
+          assert.equal(body.agent, "gemini");
           state.revision++;
         } else if (body.action === "generate") {
           state.document_revision = state.revision;
@@ -116,16 +118,16 @@ test("需求理解：手机会议与桌面快速模式都交出用户编辑的�
             run: {
               ...requirement.run,
               id: childId,
-              snapshot: { ...requirement.run.snapshot, requirement_run_id: phone ? reqId : undefined },
+              snapshot: { ...requirement.run.snapshot, requirement_run_id: meeting ? reqId : undefined },
               mode,
               title: "交接后的运行",
               steps: [],
               status: "running",
-              current_step: phone ? "proposal" : "impl",
+              current_step: meeting ? "proposal" : "impl",
             },
             review_items: [],
           };
-          if (phone) child.meeting = { rounds: [{ number: 1, turns: [], items: [] }] };
+          if (meeting) child.meeting = { rounds: [{ number: 1, turns: [], items: [] }] };
           return json(child);
         } else assert.fail("意外操作 " + body.action);
         return json(requirement);
@@ -137,8 +139,8 @@ test("需求理解：手机会议与桌面快速模式都交出用户编辑的�
           type: "chat",
           name: "需求理解",
           source: "collab_review",
-          agent: "codex",
-          model: "codex-1",
+          agent: start.requirement_model.agent,
+          model: start.requirement_model.model,
           activity_history_version: 1,
           reply_metadata_version: 1,
           exchanges: [{ seq: 1, role: "agent", content: "要保留哪个位置？", timestamp: touch() }],
@@ -169,15 +171,38 @@ test("需求理解：手机会议与桌面快速模式都交出用户编辑的�
       )
       .first()
       .click();
-    if (phone) await page.getByRole("button", { name: "开大会", exact: true }).click();
+    if (meeting) await page.getByRole("button", { name: "开大会", exact: true }).click();
     const check = page.getByRole("checkbox", { name: "先做需求理解" });
-    await expect(check).toBeChecked({ checked: phone });
+    await expect(check).toBeChecked({ checked: meeting });
+    const picker = page.getByRole("group", { name: "需求理解模型" });
+    if (!meeting) await expect(picker).toHaveCount(0);
     await check.check();
+    await expect(picker).toContainText(meeting ? "codex-1" : "claude-1");
+    await picker.getByRole("button").click();
+    await page.locator('[data-agent-row="gemini"] button').first().click();
+    await page.getByRole("button", { name: "gemini-1", exact: true }).click();
+    await expect(picker).toContainText("gemini-1");
+    if (meeting) {
+      await page.locator(".meeting-picker-person").nth(1).click();
+      await expect(picker).toContainText("gemini-1");
+    }
     await page.locator(".collab-setup-wrap textarea").fill("保留会话位置");
     await page.getByRole("button", { name: "开始需求理解" }).click();
+    await expect(page.locator(".requirement-pane")).toBeVisible();
+    assert.equal(start.requirement_model.agent, "gemini");
+    assert.equal(start.requirement_model.model, "gemini-1");
+    assert.deepEqual(start.members.map(({agent}) => agent), ["codex", "claude"]);
+    assert.ok(start.members.every(member => !member.model));
+    if (meeting) assert.equal(start.final_author_slot_id, start.members[1].slot_id);
     const pane = page.getByRole("region", { name: "需求理解" });
     await expect(pane.getByText("要保留哪个位置？")).toBeVisible();
     await expect(pane.locator('[data-onboarding="attachment-action"]')).toBeVisible();
+    if (phone) {
+      await expect(pane.locator('[data-mindfs-command-input-width="1"]')).toHaveCSS("flex-direction", "column");
+      await expect(pane.locator('[data-onboarding="input-controls"]')).toHaveCSS("position", "static");
+      await expect(pane.locator(".remote-phone-composer .remote-phone-activity")).toHaveCount(1);
+    }
+    await expect(pane.getByText(/检测到工作区文件变更/)).toHaveCount(0);
     await pane.getByRole("button", { name: "确认需求", exact: true }).click();
     const document = pane.getByRole("textbox", { name: "需求确认文档正文" });
     await expect(document).toHaveValue(doc);

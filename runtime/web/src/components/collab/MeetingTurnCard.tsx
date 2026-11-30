@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { TurnElapsed } from "./TurnElapsed";
+import { CollabActivityLine } from "./CollabActivityLine";
 import type { AgentStatus } from "../../services/agents";
 import type { CollabRun } from "../../services/collab";
 import type { MeetingRound, MeetingTurn } from "../../services/collabMeeting";
@@ -29,18 +30,6 @@ interface TurnCardProps {
   onRetry?: () => void;
 }
 
-function TurnElapsed({ since }: { since: string }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-  const start = Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/.test(since) ? since : `${since}Z`);
-  if (!Number.isFinite(start)) return null;
-  const seconds = Math.max(0, Math.floor((now - start) / 1000));
-  return <span className="meeting-turn-elapsed"> · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span>;
-}
-
 export function MeetingTurnCard({
   turn, round, run, agents, isCurrentRound, selected = false, body, memberName, busy, onOpenProcess, onRetry,
 }: TurnCardProps) {
@@ -64,13 +53,14 @@ export function MeetingTurnCard({
       <SelectTag className="collab-tc-select meeting-turn-select" type={clickable ? "button" : undefined}>
         {speaker ? <AgentIcon agentName={speaker.agent} aria-label={speaker.agentLabel} width={18} height={18} /> : <span className="meeting-author-avatar">作</span>}
         <strong className="meeting-turn-title" title={speaker?.title}>{speaker?.label ?? memberName(turn.slot_id)}</strong>
-        {!isAuthor && <span className="meeting-turn-status">{meetingTurnStatus[turn.status]}{active && <TurnElapsed since={turn.at} />}</span>}
+        {!isAuthor && <span className="meeting-turn-status">{meetingTurnStatus[turn.status]}{active && <span className="meeting-turn-elapsed"><TurnElapsed since={turn.at} prefix=" · " /></span>}</span>}
       </SelectTag>
       {onRetry ? <div className="meeting-icon-actions" onClick={(event) => event.stopPropagation()}>
         <CollabIconButton icon="refresh" label={turn.status === "running" ? "检查并重试" : "重试此成员"}
           disabled={busy} onClick={onRetry} />
       </div> : null}
     </div>
+    {active && <CollabActivityLine runId={run.id} scope="turn" cardKey={turn.id} />}
     {isAuthor && body ? <MeetingMessageBody text={body} root={run.root_id} path={`.mindfs/runs/${run.id}/${turn.doc}`} /> : null}
     {(missing || turn.position_issue || !!turn.blind_reads?.length || turn.readonly_state && turn.readonly_state !== "clean") &&
       <div className="meeting-footnote">

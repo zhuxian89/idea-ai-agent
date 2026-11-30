@@ -29,8 +29,10 @@ func (s *Service) handoffTurn(ctx context.Context, root string, run Run, step *S
 	if step.Key == StepImpl && run.MeetingRunID != "" {
 		prompt = fmt.Sprintf("请读取项目文件 `%s`，完成任务并自测。", inputPath)
 	}
+	observe, done := s.activityHook(run.RootID, run.ID, "step", step.Key)
+	defer done()
 	result, err := s.runner.RunStageTurn(ctx, StageTurnRequest{RootID: run.RootID, SessionKey: step.SessionKey,
-		Agent: step.Agent, Model: step.Model, Effort: step.Effort, FastService: step.FastService, PermissionMode: permissionMode, ReadOnly: step.ReadOnly, Prompt: prompt, StreamFilter: output})
+		Agent: step.Agent, Model: step.Model, Effort: step.Effort, FastService: step.FastService, PermissionMode: permissionMode, ReadOnly: step.ReadOnly, Prompt: prompt, StreamFilter: output, OnToolCall: observe})
 	result.VisibleText = output.VisibleText()
 	result.DeliverableText = output.DeliverableText()
 	result.Blocks = output.Blocks()

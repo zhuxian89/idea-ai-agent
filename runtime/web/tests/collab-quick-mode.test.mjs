@@ -64,6 +64,8 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
   let releaseDoc = null;
   let holdPausePromise = null;
   let releasePause = null;
+  let entryListGate;
+  let replyingChats = [];
   let holdProj2RunsPromise = null;
   let releaseProj2Runs = null;
   let holdProgressDetail = null;
@@ -190,7 +192,8 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
           },
           status: "waiting_user",
           current_step: "decisions",
-          readonly_check_state: "clean",
+          readonly_check_state: "unobserved",
+          readonly_check_note: "审核回合尚未完成工作区对比",
           steps: [
             {
               key: "impl",
@@ -775,6 +778,10 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
           ),
         });
       }
+      if (pathname === "/api/replying-sessions") {
+        const root = url.searchParams.get("root");
+        return json({ sessions: replyingChats.filter((chat) => !root || chat.rootId === root) });
+      }
       if (pathname === "/api/sessions") {
         if (url.searchParams.get("multi_root") === "1") {
           return json({
@@ -1009,6 +1016,7 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
       }
       if (pathname === "/api/collab/runs" && method === "GET") {
         const rootFilter = url.searchParams.get("root") || "";
+        if (rootFilter === "proj-1" && entryListGate) await entryListGate;
         if (rootFilter === "proj-2" && holdProj2RunsPromise) {
           await holdProj2RunsPromise;
         }
@@ -1243,10 +1251,45 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
     await page.screenshot({ path: path.join(screenshotDir, "00-desktop-topbar-center.png") });
   }
 
+  const activeEntryRow = page.locator(".collab-run-item.active");
+  const newRun = page.getByRole("button", { name: "＋ 新建快速协作" });
+  const exitCollab = page.getByRole("button", { name: "返回单聊" }).first();
+  const first = runsById.get("run-wait").run;
+  const second = runsById.get("run-wait-b").run;
+  const other = runsById.get("run-proj2-check").run;
+  first.status = other.status = "running";
+  await entryBtn.click();
+  await expect(activeEntryRow).toContainText(first.title);
+  await expect(page.locator(".collab-card").first()).toBeVisible();
+  await newRun.click();
+  await expect(page.locator(".collab-task-textarea")).toBeVisible();
+  await exitCollab.click();
+
+  second.status = "running";
+  await entryBtn.click();
+  await expect(page.locator(".collab-task-textarea")).toBeVisible();
+  await expect(activeEntryRow).toHaveCount(0);
+  await exitCollab.click();
+
+  second.status = "waiting_user";
+  let releaseEntryList;
+  entryListGate = new Promise((resolve) => { releaseEntryList = resolve; });
+  await entryBtn.click();
+  await newRun.click();
+  await page.locator(".collab-task-textarea").fill("保留新建草稿");
+  releaseEntryList();
+  entryListGate = null;
+  await expect(page.locator('.collab-run-group[data-current="1"] .collab-run-dot.running')).toHaveCount(1);
+  await expect(page.locator(".collab-task-textarea")).toHaveValue("保留新建草稿");
+  await exitCollab.click();
+  first.status = "waiting_user";
+  other.status = "completed";
+
   // Start directly from unselected single-chat (no session clicked yet), enter Collab, view a stage session, and return:
   // URL and main view must NOT leak the collab stage conversation into single-chat!
   await entryBtn.click();
   await expect(page.locator(".collab-shell")).toBeVisible();
+  await expect(page.locator(".collab-task-textarea")).toBeVisible();
   const projectSelect = page.locator(".collab-project-bar select");
   await expect(projectSelect).toBeVisible();
   await expect(projectSelect).toHaveValue("proj-1");
@@ -1307,6 +1350,7 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
   const completedReview = page.locator(".collab-card.st-done").filter({ hasText: "独立只读审核" });
   const stepDetails = page.locator(".collab-step-details");
   await expect(completedReview.locator(".collab-tc-status")).toHaveText("已完成");
+  await expect(completedReview.locator(".collab-tc-warning")).toHaveCount(0);
   await expect(page.locator(".collab-card.st-pending .collab-tc-status")).toHaveText("待开始");
   await expect(completedReview.getByRole("button")).toHaveCount(1);
   await expect(completedReview).not.toContainText("Claude Code");
@@ -1510,8 +1554,25 @@ test("Collab Quick Mode shell, global templates, dispute decisions, reused conve
   await expect(page.locator(".collab-shell")).toBeVisible();
   await projectSelect.selectOption("proj-1");
   await expect(projectSelect).toHaveValue("proj-1");
-  await page.getByRole("button", { name: "返回单聊" }).first().click();
+  const replyingOne = { rootId: "proj-1", sessionKey: "single-chat-1", sessionTitle: "日常单聊会话" };
+  replyingChats = [replyingOne, { rootId: "proj-2", sessionKey: "single-chat-proj2", sessionTitle: "账单服务日常单聊" }];
+  await exitCollab.click();
   await expect(page.locator(".collab-shell")).toHaveCount(0);
+
+  await expect.poll(() => new URL(page.url()).searchParams.get("session")).toBe("single-chat-1");
+  await expect(page.getByText("收到，单聊会话保持完全独立。")).toBeVisible();
+  await entryBtn.click();
+  const replyingTwo = { ...replyingOne, sessionKey: "single-chat-2", sessionTitle: "另一个单聊" };
+  sessionsByKey["single-chat-2"] = { ...sessionsByKey["single-chat-1"], key: "single-chat-2", session_key: "single-chat-2", name: replyingTwo.sessionTitle };
+  replyingChats = [replyingTwo, replyingOne];
+  await exitCollab.click();
+  await expect(page.locator(".collab-shell")).toHaveCount(0);
+  await expect.poll(() => new URL(page.url()).searchParams.get("session")).toBe("single-chat-1");
+  await entryBtn.click();
+  replyingChats = [replyingTwo];
+  await exitCollab.click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("session")).toBe("single-chat-2");
+  replyingChats = [];
 
   // Now select an existing single-chat session, enter Collab, and verify returning restores it
   await page.locator("text=日常单聊会话 >> visible=true").first().click();

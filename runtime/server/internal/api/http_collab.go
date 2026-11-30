@@ -111,8 +111,9 @@ func (h *HTTPHandler) handleCollabRunCreate(w http.ResponseWriter, r *http.Reque
 	}
 	var req struct {
 		collab.StartMeetingInput
-		Mode       string `json:"mode"`
-		Understand bool   `json:"understand_requirement"`
+		Mode             string                   `json:"mode"`
+		Understand       bool                     `json:"understand_requirement"`
+		RequirementModel *collab.RequirementModel `json:"requirement_model,omitempty"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 2<<20)).Decode(&req); err != nil {
 		respondError(w, http.StatusBadRequest, errInvalidRequest("invalid json body"))
@@ -128,7 +129,7 @@ func (h *HTTPHandler) handleCollabRunCreate(w http.ResponseWriter, r *http.Reque
 		if mode == "" {
 			mode = collab.ModeQuick
 		}
-		detail, err = svc.StartRequirement(r.Context(), mode, req.StartMeetingInput)
+		detail, err = svc.StartRequirement(r.Context(), mode, req.StartMeetingInput, req.RequirementModel)
 	} else {
 		switch req.Mode {
 		case collab.ModeGroup:

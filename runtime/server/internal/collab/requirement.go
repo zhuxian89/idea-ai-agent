@@ -44,7 +44,14 @@ type RequirementAction struct {
 const requirementIntro = "与作者进行需求理解。按需先只读查看有关项目文件与附件，用自己的话复述，围绕尚不清楚的一件事自然追问。由作者决定何时确认。不要提供固定选项、替作者决定、实现功能或改文件。\n\n作者的第 1 句话：\n"
 const requirementSummary = "请根据本次需求理解对话整理需求确认文档。直接回复完整 Markdown 正文。记录目标、现状、已定约束、完成标准、尚未决定的事项和有关附件的项目路径。关键决定引用作者原话并注明是作者第几句话。保留作者的修正，别把模型推测写成决定。后台会保存你的回复，无需写文件。"
 
-func (s *Service) StartRequirement(ctx context.Context, mode string, in StartMeetingInput) (RunDetail, error) {
+type RequirementModel struct {
+	Agent       string `json:"agent"`
+	Model       string `json:"model,omitempty"`
+	Effort      string `json:"effort,omitempty"`
+	FastService string `json:"fast_service,omitempty"`
+}
+
+func (s *Service) StartRequirement(ctx context.Context, mode string, in StartMeetingInput, selected *RequirementModel) (RunDetail, error) {
 	if strings.TrimSpace(in.RootID) == "" || strings.TrimSpace(in.TaskPrompt) == "" {
 		return RunDetail{}, errors.New("请选择项目并填写需求")
 	}
@@ -76,10 +83,17 @@ func (s *Service) StartRequirement(ctx context.Context, mode string, in StartMee
 	}
 	slot := tpl.Members[0]
 	for _, member := range tpl.Members {
-		if (mode == ModeQuick && member.Role == RolePrimary) || (mode == ModeGroup && member.SlotID == tpl.FinalAuthorSlotID) {
+		if (mode == ModeQuick && member.Role == RoleReviewer) || (mode == ModeGroup && member.SlotID == tpl.FinalAuthorSlotID) {
 			slot = member
 			break
 		}
+	}
+	if selected != nil {
+		if strings.TrimSpace(selected.Agent) == "" {
+			return RunDetail{}, errors.New("请选择需求理解模型的 Agent")
+		}
+		slot.Agent, slot.Model = strings.TrimSpace(selected.Agent), strings.TrimSpace(selected.Model)
+		slot.Effort, slot.FastService = strings.TrimSpace(selected.Effort), normalizeFastService(selected.FastService)
 	}
 	id := newCollabID("req")
 	title := firstNonEmpty(in.Title, deriveRunTitle(in.TaskPrompt))
@@ -95,7 +109,7 @@ func (s *Service) StartRequirement(ctx context.Context, mode string, in StartMee
 	step := StepCard{
 		Key: ModeRequirement, Title: "需求理解", Role: RolePrimary, Agent: slot.Agent,
 		Model: slot.Model, Effort: slot.Effort, ReadOnly: true, SessionKey: key, Status: StepStatusRunning,
-		Requirement: &RequirementState{Revision: 1, Attachments: requirementAttachments(in.TaskPrompt)},
+		Requirement: &RequirementState{FastService: slot.FastService, Revision: 1, Attachments: requirementAttachments(in.TaskPrompt)},
 	}
 	run, err := store.CreateRun(ctx, Run{
 		ID: id, RootID: in.RootID, Mode: ModeRequirement, Title: title, TaskPrompt: in.TaskPrompt,

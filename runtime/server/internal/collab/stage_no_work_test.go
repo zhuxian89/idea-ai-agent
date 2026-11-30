@@ -102,7 +102,8 @@ func TestStageWithoutToolCallsFailsInsteadOfDeliveringTheErrorText(t *testing.T)
 	}
 	waitForRunCondition(t, svc, "r1", run.ID, func(d RunDetail) bool {
 		step := findStep(&d.Run, StepImpl)
-		return step != nil && step.Status == StepStatusDone
+		// The fake reviewer stops the run. Wait for it before removing its workspace.
+		return step != nil && step.Status == StepStatusDone && d.Run.Status == RunStatusFailed && d.Run.CurrentStep == StepReview
 	})
 	body, err := ReadRunDoc(repo, run.ID, run.doc(DocImpl))
 	if err != nil || !strings.Contains(body, "已完成") || strings.Contains(body, "network issue") {

@@ -237,3 +237,9 @@ func (s *AppContext) MeetingChunk(rootID, runID, turnID, attempt string, seq int
 			"turn_id": turnID, "attempt": attempt, "seq": seq, "delta": delta},
 	})
 }
+
+func (s *AppContext) CollabActivity(rootID, runID, scope, key, state, op, object string) {
+	s.GetSessionStreamHub().BroadcastAll(WSResponse{Type: "collab.activity", Payload: map[string]any{
+		"root_id": rootID, "run_id": runID, "scope": scope, "key": key, "state": state, "op": op, "object": object,
+	}})
+}

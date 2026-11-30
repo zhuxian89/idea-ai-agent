@@ -2076,6 +2076,15 @@ button.collab-tc-select:focus-visible {
   cursor: not-allowed;
 }
 
+.collab-requirement-model {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--cb-text-sec);
+}
+
 .collab-task-toolbar {
   display: flex;
   justify-content: space-between;
@@ -3094,3 +3103,22 @@ html[data-remote-ui="1"][data-device="phone"] .collab-modal-body.collab-modal-bo
     padding-inline: var(--rp-s2, 8px) !important;
   }
 }
+
+.collab-activity {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 22px;
+  min-width: 0;
+  margin-bottom: 4px;
+  color: var(--cb-text-sec);
+  font-size: 12.5px;
+}
+.collab-activity[data-scope="turn"] { gap: 8px; }
+.collab-activity[data-scope="turn"] .session-activity-emoji,
+.collab-activity[data-scope="turn"] .session-activity-emoji img { flex-basis: 18px; width: 18px; height: 18px; }
+.collab-activity-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.collab-activity-label strong { color: var(--cb-text); font-weight: 500; }
+.collab-activity[data-state="recent"], .collab-activity[data-state="recent"] strong,
+.collab-activity-elapsed { color: var(--cb-text-ter); }
+.collab-activity-elapsed { flex: none; margin-left: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }

@@ -163,9 +163,36 @@ func (h *HTTPHandler) handleReplyingSessions(w http.ResponseWriter, r *http.Requ
 		respondJSON(w, http.StatusOK, map[string]any{"sessions": []map[string]any{}})
 		return
 	}
+	rootID := r.URL.Query().Get("root")
+	singleChat := truthyQuery(r, "single_chat")
 	items := h.AppContext.GetSessionStreamHub().ListReplyingSessions()
 	payload := make([]map[string]any, 0, len(items))
 	for _, item := range items {
+		if rootID != "" && item.RootID != rootID {
+			continue
+		}
+		if singleChat {
+			if strings.HasPrefix(item.SessionKey, "collab-") {
+				continue
+			}
+			manager, err := h.AppContext.GetSessionManager(item.RootID)
+			if err != nil {
+				respondError(w, http.StatusServiceUnavailable, err)
+				return
+			}
+			meta, err := manager.GetMeta(item.SessionKey)
+			if errors.Is(err, session.ErrSessionNotFound) {
+				continue
+			}
+			if err != nil {
+				respondError(w, http.StatusServiceUnavailable, err)
+				return
+			}
+			if meta.Type != session.TypeChat || meta.ParentSessionKey != "" || session.IsCollabSource(meta.Source) {
+				continue
+			}
+			item.SessionTitle = meta.Name
+		}
 		rootTitle := item.RootID
 		sessionTitle := strings.TrimSpace(item.SessionTitle)
 		if root, err := h.AppContext.GetRoot(item.RootID); err == nil {

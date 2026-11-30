@@ -1,3 +1,4 @@
+import { CollabActivityContext } from "./components/collab/collabActivityDisplay";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { basenameOfPath, type FileConversationOrigin } from "./app/fileNavigation";
 import { ActionBar } from "./components/ActionBar";
@@ -139,7 +140,7 @@ export function App(props: AppProps) {
     },
     [openProject],
   );
-  const { collabOpen, collabWaitingCount, latestRunEvent, setCollabWaitingCount, openCollab, bindStageSession, closeCollab } = useCollabState({
+  const { activities, collabOpen, collabWaitingCount, latestRunEvent, setCollabWaitingCount, openCollab, bindStageSession, closeCollab } = useCollabState({
     currentRootId,
     selectedSession,
     handleSelectSession,
@@ -232,6 +233,7 @@ export function App(props: AppProps) {
   return (
     <>
       {collabOpen ? (
+        <CollabActivityContext.Provider value={activities}>
         <CollabShell
           rootId={currentRootId}
           projectName={currentProjectName}
@@ -310,6 +312,7 @@ export function App(props: AppProps) {
             />
           }
         />
+        </CollabActivityContext.Provider>
       ) : (
       <AppShell
         ideaWorkbench={

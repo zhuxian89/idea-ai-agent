@@ -187,6 +187,9 @@ func TestQuickModeEndToEndCompletenessDisputesAndNoAutoLoopOnTestFail(t *testing
 	}
 
 	runner.handler = func(callIndex int, req StageTurnRequest) (string, error) {
+		if req.OnToolCall == nil {
+			return "", errors.New("quick stage missing activity hook")
+		}
 		wantPermission := "full-access"
 		if req.ReadOnly {
 			wantPermission = ""

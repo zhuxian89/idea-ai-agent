@@ -17,9 +17,12 @@ import {
 } from "../../services/collab";
 import type { ActionBarProps } from "../actionBarTypes";
 import { defaultCollabMembers } from "./MeetingMemberSettings";
+import { PhoneActivityHostContext } from "../remoteui/phoneSessionFacts";
+import { isRemoteWebUi } from "../../services/remoteUi";
 import "./RequirementPane.css";
 
 interface Props {
+  phone: boolean;
   detail: CollabRunDetail;
   agents: AgentStatus[];
   conversation: ReactNode;
@@ -32,6 +35,7 @@ interface Props {
 const modeName = (mode: CollabMode) => (mode === "quick" ? "快速模式" : "开大会");
 
 export function RequirementPane({
+  phone,
   detail,
   agents,
   conversation,
@@ -40,6 +44,7 @@ export function RequirementPane({
   onOpenRun,
   onUpdate,
 }: Props) {
+  const [activityHost, setActivityHost] = useState<HTMLDivElement | null>(null);
   const run = detail.run;
   const step = run.steps[0];
   const state = step.requirement!;
@@ -174,13 +179,15 @@ export function RequirementPane({
         )}
       </header>
       {(error || run.error_message) && <p role="alert">{error || run.error_message}</p>}
-      {run.readonly_check_state && run.readonly_check_state !== "clean" && (
-        <p role="status">{run.readonly_check_note}</p>
-      )}
-      <div className="requirement-chat" hidden={tab !== "chat"}>
-        <div className="collab-detail-thread">{conversation || <p role="status">正在打开需求对话…</p>}</div>
+      <div className={phone ? "requirement-chat collab-detail-body" : "requirement-chat"}
+        data-phone-chrome={phone ? "1" : undefined} hidden={tab !== "chat"}>
+        <div className={phone ? "remote-phone-thread" : "collab-detail-thread"}>
+          <PhoneActivityHostContext.Provider value={activityHost}>
+            {conversation || <p role="status">正在打开需求对话…</p>}
+          </PhoneActivityHostContext.Provider>
+        </div>
         {!handed && (
-          <footer>
+          <footer className={phone ? "remote-phone-composer" : undefined}>
             <div className="requirement-actions">
               <span>
                 {busy
@@ -191,6 +198,7 @@ export function RequirementPane({
               </span>
               {generate}
             </div>
+            {phone && <div className={`remote-phone-activity${isRemoteWebUi ? " remote-glow-frame" : ""}`} ref={setActivityHost} />}
             {editor}
           </footer>
         )}

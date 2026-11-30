@@ -66,6 +66,7 @@ export interface CollabSkillSummary {
 }
 
 export interface RequirementState {
+  fast_service?: CollabMemberSlot["fast_service"];
   revision: number;
   version: number;
   document_revision: number;
@@ -231,6 +232,7 @@ export const collabService = {
 
   async startQuickRun(input: {
     understand_requirement?: boolean;
+    requirement_model?: Pick<CollabMemberSlot, "agent" | "model" | "effort" | "fast_service">;
     mode?: CollabMode;
     final_author_slot_id?: string;
     topic_mode?: MeetingTopicMode;
@@ -392,3 +394,18 @@ export const collabService = {
     }
   },
 };
+
+type CollabActivityCard = {
+  root_id: string;
+  run_id: string;
+  scope: "step" | "turn";
+  key: string;
+};
+
+export type CollabActivity = CollabActivityCard & {
+  state: "running" | "recent";
+  op: import("./activityFacts").ActivityOperation;
+  object: string;
+};
+
+export type CollabActivityEvent = CollabActivity | (CollabActivityCard & { state: "clear" });

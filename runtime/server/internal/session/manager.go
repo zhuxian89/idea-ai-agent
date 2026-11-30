@@ -226,6 +226,12 @@ func (m *Manager) Create(_ context.Context, input CreateInput) (*Session, error)
 	return session, nil
 }
 
+func (m *Manager) GetMeta(key string) (*Session, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.getSessionMetaUnsafe(key)
+}
+
 func (m *Manager) Get(_ context.Context, key string, afterSeq int) (*Session, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

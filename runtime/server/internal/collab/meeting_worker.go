@@ -406,6 +406,8 @@ func (s *Service) runMeetingTurn(worker *meetingWorker, activeTurn *activeMeetin
 		return context.Canceled
 	}
 	s.meetingMu.Unlock()
+	observe, done := s.activityHook(run.RootID, run.ID, "turn", turn.ID)
+	defer done()
 	result, turnErr := s.runner.RunStageTurn(ctx, StageTurnRequest{RootID: run.RootID, SessionKey: key,
 		Agent: member.Agent, Model: member.Model, Effort: member.Effort, FastService: member.FastService, PermissionMode: mode, ReadOnly: readOnly, SkipSwitchHint: true, MemberSlotID: member.SlotID,
 		Prompt: meetingPrompt(run, round, turn, standards), StreamFilter: filter,
@@ -422,6 +424,7 @@ func (s *Service) runMeetingTurn(worker *meetingWorker, activeTurn *activeMeetin
 			if audit.observe(tool) {
 				s.recordMeetingBlindRead(run, turn, audit.paths())
 			}
+			observe(tool)
 		},
 		OnText: func(delta string) { s.streamMeetingText(run, turn, live, delta) }})
 	turn.ReadOnlyState, _, turn.ReadOnlyNote = FinishReadOnlySnapshot(context.Background(), before, snapErr)

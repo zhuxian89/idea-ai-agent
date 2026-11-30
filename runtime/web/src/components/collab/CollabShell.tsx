@@ -1,3 +1,4 @@
+import { CollabActivityLine } from "./CollabActivityLine";
 import { CollabIcon, CollabIconButton } from "./CollabIcon";
 import { CollabFileChanges } from "./CollabFileChanges";
 import { RequirementPane } from "./RequirementPane";
@@ -38,7 +39,7 @@ import { CollabSkillPicker } from "./CollabSkillPicker";
 import { CollabReviewAgainForm } from "./CollabReviewAgainForm";
 import { countSelectedSkills, filterVisibleSkillPaths } from "./collabSkillGrouping";
 import { CollabTemplateModal } from "./CollabTemplateModal";
-import { collabTaskRows, CollabRunList, type OtherProjectRuns } from "./CollabRunList";
+import { collabTaskRows, CollabRunList, runMatchesFilter, type OtherProjectRuns } from "./CollabRunList";
 import { CollabRunModelsModal } from "./CollabRunModelsModal";
 import { CollabRunModelBar } from "./CollabRunModelBar";
 import { QuickDecisions, type QuickDecisionDraft } from "./QuickDecisions";
@@ -51,6 +52,7 @@ import {
   normalizeSlotAfterAgentChange,
   normalizeSlotForSubmission,
   resolveCollabModelInfo,
+  resolveEffectiveSlotEffort,
 } from "./collabModelDisplay";
 
 function showToast(message: string, severity: "info" | "error") {
@@ -190,6 +192,7 @@ export function CollabShell({
   const [filterState, setFilterState] = useState<"all" | "wait" | "running">("all");
 
   const [draftMode, setDraftMode] = useState<CollabMode>("quick");
+  const [requirementOverrides, setRequirementOverrides] = useState<Partial<Record<CollabMode, CollabMemberSlot>>>({});
   const [understand, setUnderstand] = useState({ quick: false, group: true });
   const [readyMode, setReadyMode] = useState<CollabMode | null>(null);
   const draftModeRef = useRef(draftMode);
@@ -209,11 +212,15 @@ export function CollabShell({
   // 其他项目的记录：只用于侧栏列表展示，点开时先切到该项目再打开
   const [otherRuns, setOtherRuns] = useState<Record<string, OtherProjectRuns>>({});
   const pendingOpenRef = useRef<{ rootId: string; runId: string } | null>(null);
-  const [activeRunId, setActiveRunId] = useState<string | null>(null);
+  // undefined 只用于刚进入时等待列表，null 表示停留在新建页。
+  const [activeRunId, setActiveRunId] = useState<string | null>();
   useEffect(() => {
-    if (!activeRunId) setUnderstand({ quick: false, group: true });
+    if (!activeRunId) {
+      setUnderstand({ quick: false, group: true });
+      setRequirementOverrides({});
+    }
   }, [activeRunId, rootId]);
-  const activeRunIdRef = useRef<string | null>(activeRunId);
+  const activeRunIdRef = useRef(activeRunId);
   activeRunIdRef.current = activeRunId;
   const [loadedDetail, setDetail] = useState<CollabRunDetail | null>(null);
   const [selectedStepKey, setSelectedStepKey] = useState<string>("impl");
@@ -419,9 +426,17 @@ export function CollabShell({
       }
       const list = res.items || [];
       setRuns(list);
+      if (activeRunIdRef.current === undefined) {
+        const running = collabTaskRows(list).filter(({ run }) => runMatchesFilter(run, "running"));
+        const entryId = running.length === 1 ? running[0].run.id : null;
+        activeRunRootRef.current = targetRootId;
+        setActiveRunId((current) => current === undefined ? entryId : current);
+      }
       onWaitingCountChange(res.waiting_count || 0);
     } catch {
-      // ignore
+      if (runsRequestSeqRef.current === reqSeq && currentRootIdRef.current === targetRootId) {
+        setActiveRunId((current) => current === undefined ? null : current);
+      }
     }
   }, [rootId, onWaitingCountChange]);
 
@@ -724,6 +739,7 @@ export function CollabShell({
           agent: sessionStep.agent || "",
           model: sessionStep.model || "",
           effort: sessionStep.effort || "",
+          fast_service: sessionStep.requirement?.fast_service,
           source: sessionStep.read_only ? "collab_review" : "collab_stage",
         });
       }
@@ -780,7 +796,15 @@ export function CollabShell({
     () => draftMembers.map((m) => ({ slot: m, ...checkLocalSlotAvailability(m, agents) })),
     [draftMembers, agents],
   );
-  const anySlotUnavailable = slotChecks.some((c) => !c.available);
+  const requirementSlot = requirementOverrides[draftMode] ?? draftMembers.find(
+    (member) => draftMode === "quick" ? member.role === "reviewer" : member.slot_id === meetingAuthor,
+  );
+  const requirementUnavailable = understand[draftMode] && requirementSlot
+    ? checkLocalSlotAvailability({ ...requirementSlot, permission_mode: undefined }, agents).reason
+    : undefined;
+  const anySlotUnavailable = slotChecks.some((c) => !c.available) || !!requirementUnavailable;
+  const selectRequirementModel = (slot: CollabMemberSlot) =>
+    setRequirementOverrides((previous) => ({ ...previous, [draftMode]: slot }));
 
   const handleUpdateDraftSlot = (role: "primary" | "reviewer", patch: Partial<CollabMemberSlot>) => {
     setDraftMembers((prev) =>
@@ -940,7 +964,15 @@ export function CollabShell({
         normalizeSlotForSubmission(slot, agents),
       );
       const created = await collabService.startQuickRun({
-        ...(understand[draftMode] ? { understand_requirement: true } : {}),
+        ...(understand[draftMode] ? {
+          understand_requirement: true,
+          requirement_model: requirementSlot && {
+            agent: requirementSlot.agent,
+            model: requirementSlot.model,
+            effort: resolveEffectiveSlotEffort(requirementSlot, agents),
+            fast_service: requirementSlot.fast_service,
+          },
+        } : {}),
         ...(draftMode === "group" ? { mode: draftMode, final_author_slot_id: meetingAuthor, max_rounds: meetingRounds, topic_mode: "multi" } : {}),
         root_id: targetRootId,
         task_prompt: finalTaskPrompt,
@@ -1610,7 +1642,7 @@ export function CollabShell({
               currentRows={taskRows}
               others={otherRuns}
               filter={filterState}
-              activeRunId={activeRunId}
+              activeRunId={activeRunId ?? null}
               agents={agents}
               onOpen={openRunFromList}
               onDelete={requestDeleteRunFromList}
@@ -1829,7 +1861,7 @@ export function CollabShell({
             ) : null}
           </div>
 
-          {!activeRunId ? (
+          {activeRunId === undefined && rootId ? null : !activeRunId ? (
             /* Clean New Quick Run View */
             <div className="collab-cards-scroll">
               <div className="collab-setup-wrap" data-phone-meeting={phoneMeetingDraft || undefined}>
@@ -2142,6 +2174,22 @@ export function CollabShell({
                       ) : null}
                     </div>
                   ) : null}
+                  {understand[draftMode] && requirementSlot && (
+                    <div className="collab-requirement-model" role="group" aria-label="需求理解模型">
+                      <span>需求理解模型</span>
+                      <AgentSelector
+                        agents={agents} agent={requirementSlot.agent} model={requirementSlot.model}
+                        effort={requirementSlot.effort} fastService={requirementSlot.fast_service}
+                        showLabel showChevron viewportMenu allowDefaultModel defaultExpandOptions
+                        warnUnavailable={!!requirementUnavailable}
+                        onAgentChange={(agent, model) => selectRequirementModel(
+                          normalizeSlotAfterAgentChange(requirementSlot, agent, model, agents),
+                        )}
+                        onEffortChange={(effort) => selectRequirementModel({ ...requirementSlot, effort })}
+                        onFastServiceChange={(fast_service) => selectRequirementModel({ ...requirementSlot, fast_service })}
+                      />
+                    </div>
+                  )}
                   <div className="collab-task-toolbar">
                     <div className="collab-task-toolbar-left">
                       <button
@@ -2188,7 +2236,7 @@ export function CollabShell({
                         {!rootId
                           ? "请先在上方选择项目"
                           : anySlotUnavailable
-                            ? "请先为标红槽位选择当前可用的模型"
+                            ? requirementUnavailable || "请先为标红槽位选择当前可用的模型"
                             : "支持附件、图片与截图粘贴 · 阶段间以 .mindfs/runs/ 文档交接"}
                       </span>}
                     </div>
@@ -2200,7 +2248,7 @@ export function CollabShell({
               </div>
             </div>
           ) : isRequirement ? selectedDetail && (
-            <RequirementPane key={selectedRun.id} detail={selectedDetail} agents={agents}
+            <RequirementPane key={selectedRun.id} detail={selectedDetail} agents={agents} phone={usePhoneConversationChrome}
               conversation={hasBoundConversation ? conversationView : null}
               composer={hasBoundConversation ? composerView : null}
               onOpenFile={(path) => onOpenProjectFile(selectedRun.root_id, path)}
@@ -2299,23 +2347,11 @@ export function CollabShell({
                       ) : null}
                     </div>
 
+                    {step.status === "running" && <CollabActivityLine runId={currentRun.id} scope="step" cardKey={step.key} startedAt={step.started_at} />}
                     {failure ? <div className="collab-tc-warning">{failure}</div> : null}
 
-                    {/* Read-only workspace check warning if modified or unobserved */}
-                    {step.key === "review" &&
-                    currentRun?.readonly_check_state &&
-                    currentRun.readonly_check_state !== "clean" &&
-                    currentRun.readonly_check_note ? (
-                      <div
-                        className="collab-tc-warning"
-                        style={{
-                          color:
-                            currentRun.readonly_check_state === "modified"
-                              ? "var(--cb-red)"
-                              : "var(--cb-amber)",
-                          fontSize: 12,
-                        }}
-                      >
+                    {step.key === "review" && currentRun.readonly_check_state === "modified" && currentRun.readonly_check_note ? (
+                      <div className="collab-tc-warning">
                         {currentRun.readonly_check_note}
                       </div>
                     ) : null}

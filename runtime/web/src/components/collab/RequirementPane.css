@@ -71,7 +71,7 @@
   line-height: 1.6;
   resize: none;
 }
-.requirement-pane p {
+.requirement-pane > p {
   margin: 0;
 }
 .requirement-pane [role="alert"] {
@@ -81,7 +81,14 @@
   .requirement-pane {
     padding: 8px;
   }
-  .requirement-pane button,
+  .requirement-pane:has(.requirement-chat[data-phone-chrome="1"]) {
+    padding-inline: 0;
+  }
+  .requirement-pane > :is(.requirement-head, .requirement-document, p) {
+    margin-inline: 8px;
+  }
+  .requirement-head button,
+  .requirement-actions button,
   .collab-understand-option label {
     min-height: 40px;
   }

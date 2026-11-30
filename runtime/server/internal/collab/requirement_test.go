@@ -12,8 +12,16 @@ import (
 )
 
 func TestRequirementConfirmedFileHandoff(t *testing.T) {
-	for _, mode := range []string{ModeQuick, ModeGroup} {
-		t.Run(mode, func(t *testing.T) {
+	otherModel := &RequirementModel{Agent: "discussion", Model: "standalone", Effort: "low", FastService: "on"}
+	for _, test := range []struct {
+		name, mode string
+		selected   *RequirementModel
+	}{
+		{"quick reviewer", ModeQuick, nil}, {"quick custom", ModeQuick, otherModel},
+		{"meeting chair", ModeGroup, nil}, {"meeting custom", ModeGroup, otherModel},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			mode := test.mode
 			ctx := context.Background()
 			root := newTestGitRepo(t)
 			store, db, _ := meetingTestStore(t)
@@ -33,6 +41,15 @@ func TestRequirementConfirmedFileHandoff(t *testing.T) {
 				if strings.HasPrefix(req.SessionKey, "req-") {
 					if !req.ReadOnly || req.PermissionMode != "" {
 						t.Error("理解对话未使用只读会话")
+					}
+					if strings.HasPrefix(req.Prompt, requirementIntro) {
+						want := RequirementModel{Agent: "claude", Model: "reviewer-model", Effort: "medium"}
+						if test.selected != nil {
+							want = *test.selected
+						}
+						if (RequirementModel{req.Agent, req.Model, req.Effort, req.FastService}) != want {
+							t.Errorf("first requirement turn used %s/%s, want %+v", req.Agent, req.Model, want)
+						}
 					}
 					if strings.HasPrefix(req.Prompt, requirementSummary) {
 						return summary, nil
@@ -57,7 +74,7 @@ func TestRequirementConfirmedFileHandoff(t *testing.T) {
 				return "", errors.New("未收到文件")
 			}
 			svc := NewService(nil, runner)
-			start, err := svc.StartRequirement(ctx, mode, StartMeetingInput{StartQuickRunInput: StartQuickRunInput{RootID: "demo", TaskPrompt: "查看运行结果\n" + attachment, Members: members, SkillPaths: []string{"skills/check.md"}}, FinalAuthorSlotID: finalAuthor, MaxRounds: 4, TopicMode: TopicMulti})
+			start, err := svc.StartRequirement(ctx, mode, StartMeetingInput{StartQuickRunInput: StartQuickRunInput{RootID: "demo", TaskPrompt: "查看运行结果\n" + attachment, Members: members, SkillPaths: []string{"skills/check.md"}}, FinalAuthorSlotID: finalAuthor, MaxRounds: 4, TopicMode: TopicMulti}, test.selected)
 			if err != nil {
 				t.Fatal(err)
 			}

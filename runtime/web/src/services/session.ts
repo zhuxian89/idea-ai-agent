@@ -1027,6 +1027,14 @@ class SessionService {
     });
   }
 
+  async fetchReplyingChats(rootId: string, signal: AbortSignal) {
+    const query = new URLSearchParams({ root: rootId, single_chat: "1" });
+    const result = await protectedJSON<{ sessions: { sessionKey: string; sessionTitle: string }[] }>(
+      appURL(`/api/replying-sessions?${query}`), { signal },
+    );
+    return result.sessions;
+  }
+
   async fetchSessions(
     rootId: string,
     options?: FetchSessionsOptions,
