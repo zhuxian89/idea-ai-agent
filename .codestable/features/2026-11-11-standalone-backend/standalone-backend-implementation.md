@@ -1102,3 +1102,11 @@ R9 的 `LocalBackend.Install()` 在工作目录创建成功后才进入安装状
 
 未覆盖：远程模式下多个节点标签的真实外观（需要 Relay 账号）、物理机 DPI 缩放与多显示器、登录自启。0.1.0 Release 元数据快照在 `build/reports/windows-client-v0.1.0-release-snapshot.json`，Git 标签保留。
 
+## Windows 客户端 0.1.3 发布
+
+- 源码提交 `159cc54` 在干净工作树完成 Release 构建（零警告、零错误）、123 项契约断言、kanban 全包和带 race 的旧库迁移测试。GitHub Windows 运行器以 0.1.2 为覆盖升级基线，使用 Inno Setup 7.1.1 构建新版安装器。[首轮运行](https://github.com/zhuxian89/idea-ai-agent/actions/runs/46453771224)
+- 首轮 Windows Server build 26100 的命中值为 HTMAXBUTTON，实际鼠标单击后 IsZoomed=False；按下截图可见原生按钮叠画。WebView2 测试在 EnsureCoreWebView2Async 因缺失 UI 同步上下文中止。源码构建的短时探测与草稿、续签、重连及启动超时回归通过。提交 `8e59f07` 处理非客户区按下、拖动与释放，并为验收脚本安装 WPF DispatcherSynchronizationContext，重新构建和 123 项断言通过。
+- [第二轮 Windows 验证](https://github.com/zhuxian89/idea-ai-agent/actions/runs/46454603574) 实测最大化、还原分别为 True、False，十个节点 Profile 挂起与恢复原草稿通过。截图场景未找到 fixture.bin 进度条：原夹具使用 /fixture.bin，工作台使用 /api/file?download=1；另见 WebView2 在客户端退出后短暂持有测试目录文件导致 WinError 32。提交 `bfc4261` 按实际工作台路由触发下载，并在测试清理时等待共享锁释放。
+- 最终 Windows 运行器从干净检出构建，123 项契约断言、kanban 全包与 race 旧库迁移通过。在 0.1.2 的自定义目录覆盖升级至 0.1.3，核对版本、协议注册、安装文件并卸载。Windows PowerShell 5.1 从已安装客户端提取两份内嵌脚本，与源码逐字节核对，执行重定向测试和实际后台下载安装。[最终 Windows CI](https://github.com/zhuxian89/idea-ai-agent/actions/runs/46455622828)
+- 源码构建与安装后的客户端各输出 21 张桌面截图。两次单击最大化按钮分别读到 `IsZoomed=True` 和 `False`。按下时按钮加深，原生按钮叠画已消失。两组运行均通过附件进度与取消、后台下载中关闭最后窗口、4 秒故障保留草稿及一次登录、持续停机后恢复、启动超时与重试。在便携包中另行验证了十个节点 Profile 挂起后恢复草稿。Win11 贴靠布局选择和真实节点运行中切回补齐输出仍待实机验收。
+- 已公开单一 x64 安装 EXE（3,091,198 字节），SHA-256 为 `4c4ce800a9a1b6d4198e83849c74bc21b3829af6dd60ca83572e79506fc4fb40`。匿名下载与通过 CI 的安装器逐字节一致。标签 `windows-client-v0.1.3` 指向 `bfc4261`，与验证提交 `eb6299c` 的唯一文件差异为临时 Windows 工作流。[GitHub Release](https://github.com/zhuxian89/idea-ai-agent/releases/tag/windows-client-v0.1.3)

@@ -3,6 +3,12 @@ status: in_progress
 entrypoint: README.md
 current_step: requirement-task-row
 steps:
+- id: windows-client-013-release
+  description: Windows x64 客户端 0.1.3 试用版已公开。覆盖升级、卸载、真实窗口与本机会话、PowerShell 5.1 和旧库迁移验证通过。匿名下载与 Windows CI 安装器逐字节一致。
+  status: done
+- id: windows-client-shell-optimization-desktop
+  description: Win11 实际选择贴靠布局、跨屏恢复、真实多账号节点及隐藏期间运行任务的输出补齐待实机验收。0.1.3 在后台下载中关窗已通过；0.1.2 原版残留进程仍待复现。
+  status: pending
 - id: standalone-0173-formal
   description: 六平台正式包、Windows 5.1、公开附件、默认安装入口与旧版下架。
   status: done
