@@ -1,3 +1,7 @@
+## 0.1.75 正式发布
+
+发布提交 `a70ee3a`，默认版本提交 `a9c3d53`。工作流 11 个作业全部通过，覆盖全量 Go 测试、旧库迁移及竞态测试、433 项前端测试、六个平台的安装包、Linux systemd、macOS arm64 安装和 Windows PowerShell 5.1。24 个公开附件均经匿名下载逐字节比对，无参数安装取得 0.1.75。旧版 0.1.73 的 Release 已下架并保留 Git 标签；核对了插件 0.1.27 六个附件发布前后的 ID、摘要和更新时间。[正式版](https://github.com/zhuxian89/idea-ai-agent/releases/tag/standalone-v0.1.75) · [发布运行](https://github.com/zhuxian89/idea-ai-agent/actions/runs/46525886737)
+
 ## 0.1.73 正式发布
 
 正式版从 `0458a01` 构建，`2bec3ee` 将默认安装版本切换为 `0.1.73`。[正式版](https://github.com/zhuxian89/idea-ai-agent/releases/tag/standalone-v0.1.73)

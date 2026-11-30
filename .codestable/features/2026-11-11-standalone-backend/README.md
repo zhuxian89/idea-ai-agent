@@ -1,6 +1,10 @@
 # 独立后端计划与进度
 
 
+## 独立后台 0.1.75
+
+独立后台 0.1.75 已正式发布，并成为默认安装版本。六个平台的 24 个公开附件已核验。旧版 0.1.73 已下架，插件 0.1.27 仍为 Latest，六个插件附件的标识与校验值均与发布前一致。[正式版与安装方法](https://github.com/zhuxian89/idea-ai-agent/releases/tag/standalone-v0.1.75) · [验证记录](https://github.com/zhuxian89/idea-ai-agent/actions/runs/46525886737)
+
 ## Windows 客户端发布（2026-12-01）
 
 Windows x64 客户端 0.1.3 已公开为试用版。最终安装器通过从 0.1.2 覆盖升级、卸载、断线保留草稿、下载进度与取消、窗口位置恢复、最大化和还原验证。公开下载与 CI 成品逐字节一致。[下载 EXE](https://github.com/zhuxian89/idea-ai-agent/releases/download/windows-client-v0.1.3/LocalAIAgentClient-0.1.3-windows-x64-setup.exe) · [发布记录](standalone-backend-implementation.md#windows-客户端-013-发布)
