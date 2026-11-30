@@ -11,6 +11,7 @@ $site = Join-Path $work 'site'
 New-Item -ItemType Directory -Path $site -Force | Out-Null
 $window = $null
 $views = @()
+$originalContext = [Threading.SynchronizationContext]::Current
 function Await-UI($Task) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     while (-not $Task.IsCompleted) {
@@ -24,6 +25,8 @@ function Await-UI($Task) {
 try {
     Expand-Archive -LiteralPath $PortableZip -DestinationPath $package
     Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Windows.Forms
+    # WebView2 posts its continuations to the STA thread pumped by Await-UI.
+    [Threading.SynchronizationContext]::SetSynchronizationContext([Windows.Threading.DispatcherSynchronizationContext]::new())
     Add-Type -Path (Join-Path $package 'Microsoft.Web.WebView2.Core.dll')
     Add-Type -Path (Join-Path $package 'Microsoft.Web.WebView2.Wpf.dll')
     $exe = [Reflection.Assembly]::LoadFrom((Join-Path $package 'LocalAIAgentClient.exe'))
@@ -87,6 +90,7 @@ try {
 } finally {
     foreach ($view in $views) { $view.Dispose() }
     if ($window) { $window.Close() }
+    [Threading.SynchronizationContext]::SetSynchronizationContext($originalContext)
     # WebView2 can still hold its profile files briefly after disposal.
     if (Test-Path $work) {
         try { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction Stop }

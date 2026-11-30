@@ -76,6 +76,7 @@ namespace LocalAIAgentClient
     <ControlTemplate.Triggers>
       <Trigger Property='Tag' Value='native-hover'><Setter TargetName='Box' Property='Background' Value='{DynamicResource Hover}'/></Trigger>
       <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Box' Property='Background' Value='{DynamicResource Hover}'/></Trigger>
+      <Trigger Property='Tag' Value='native-pressed'><Setter TargetName='Box' Property='Background' Value='{DynamicResource Pressed}'/></Trigger>
       <Trigger Property='IsPressed' Value='True'><Setter TargetName='Box' Property='Background' Value='{DynamicResource Pressed}'/></Trigger>
     </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>

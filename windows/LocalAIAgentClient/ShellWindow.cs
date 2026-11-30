@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
@@ -51,6 +52,7 @@ namespace LocalAIAgentClient
         private readonly TextBlock brandName = new TextBlock { Text = "Local AI Agent", FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
         private WindowState savedState;
         private bool fullscreen, closeAfterInstall;
+        private bool trackingMaximizePress;
         private string barSignature, noticeChoices, themeSignature;
         internal BrowserPage Current;
         internal bool ShowingPage => notice.Visibility != Visibility.Visible;
@@ -101,7 +103,7 @@ namespace LocalAIAgentClient
             menu = Tool(ShellStyle.MenuGlyph, "窗口菜单", ShowMenu); menu.Margin = new Thickness(0, 0, 8, 0);
             right.Children.Add(menu);
             minimize = Caption(ShellStyle.MinimizeGlyph, "最小化", false, () => SystemCommands.MinimizeWindow(this));
-            maximize = Caption(ShellStyle.MaximizeGlyph, "最大化或还原", false, () => { if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this); else SystemCommands.MaximizeWindow(this); });
+            maximize = Caption(ShellStyle.MaximizeGlyph, "最大化或还原", false, ToggleMaximized);
             right.Children.Add(minimize); right.Children.Add(maximize);
             right.Children.Add(Caption(ShellStyle.CloseGlyph, "关闭窗口", true, Close));
             Grid.SetColumn(right, 2); bar.Children.Add(right);
@@ -171,10 +173,39 @@ namespace LocalAIAgentClient
             Dispatcher.BeginInvoke(new Action(() => { systemDark = ShellStyle.SystemDark(); themeSignature = null; UpdateBar(); }));
         }
 
+        [DllImport("user32.dll")] private static extern IntPtr SetCapture(IntPtr hwnd);
+        [DllImport("user32.dll")] private static extern bool ReleaseCapture();
+
+        private void ToggleMaximized()
+        {
+            if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+            else SystemCommands.MaximizeWindow(this);
+        }
+
         private IntPtr MaximizeHitTest(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
             const int wmNcHitTest = 0x84, wmNcMouseMove = 0xA0, wmNcMouseLeave = 0x2A2, htMaxButton = 9;
-            if (message == wmNcMouseMove || message == wmNcMouseLeave) {
+            const int wmNcLeftDown = 0xA1, wmMouseMove = 0x200, wmLeftUp = 0x202, wmCaptureChanged = 0x215;
+            if (message == wmNcLeftDown && wParam.ToInt64() == htMaxButton) {
+                SetCapture(hwnd);
+                trackingMaximizePress = true;
+                maximize.Tag = "native-pressed";
+                handled = true;
+            } else if (trackingMaximizePress && (message == wmMouseMove || message == wmLeftUp)) {
+                // Capturing a non-client press delivers the drag and release as client messages.
+                var cursor = System.Windows.Forms.Cursor.Position;
+                var inside = new Rect(maximize.RenderSize).Contains(maximize.PointFromScreen(new Point(cursor.X, cursor.Y)));
+                if (message == wmLeftUp) {
+                    trackingMaximizePress = false;
+                    ReleaseCapture();
+                    maximize.Tag = null;
+                    if (inside) ToggleMaximized();
+                } else maximize.Tag = inside ? "native-pressed" : null;
+                handled = true;
+            } else if (trackingMaximizePress && message == wmCaptureChanged) {
+                trackingMaximizePress = false;
+                maximize.Tag = null;
+            } else if (!trackingMaximizePress && (message == wmNcMouseMove || message == wmNcMouseLeave)) {
                 var hover = message == wmNcMouseMove && wParam.ToInt64() == htMaxButton;
                 if (hover != Equals(maximize.Tag, "native-hover")) maximize.Tag = hover ? "native-hover" : null;
             }
