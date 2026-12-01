@@ -3,6 +3,9 @@ status: in_progress
 entrypoint: README.md
 current_step: requirement-task-row
 steps:
+- id: windows-client-memory
+  description: 开发版已通过本机页隐藏、最小化、草稿恢复、WebSocket 游标补发、跨挂起阈值下载及文件缓存回归。内存与耗时对照见 implementation。
+  status: done
 - id: standalone-0175-formal
   description: 0.1.75 已正式发布。六平台 24 个附件、公开下载与默认安装通过验证，插件 0.1.27 附件已核对。
   status: done

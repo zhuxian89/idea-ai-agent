@@ -10,6 +10,7 @@
     <Compile Include="../LocalAIAgentClient/WindowPlacement.Bounds.cs" Link="WindowPlacement.Bounds.cs"/>
     <Compile Include="../LocalAIAgentClient/BackendProbe.cs" Link="BackendProbe.cs"/>
     <Compile Include="../LocalAIAgentClient/ClientUpdates.cs" Link="ClientUpdates.cs"/>
+    <Compile Include="../LocalAIAgentClient/PageSuspension.cs" Link="PageSuspension.cs"/>
     <None Include="../../tests/desktop-client/contract.json" Link="contract.json" CopyToOutputDirectory="PreserveNewest"/>
   </ItemGroup>
 </Project>

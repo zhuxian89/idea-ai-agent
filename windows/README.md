@@ -1,10 +1,10 @@
 # Local AI Agent Windows 客户端
 
-首版面向 Windows 10、11 x64，使用 .NET Framework 4.8、WPF 和系统 Evergreen WebView2。工作台页面、脚本和样式由连接的后台提供。0.1.3 为未签名试用版，Windows SmartScreen 可能提示。
+首版面向 Windows 10、11 x64，使用 .NET Framework 4.8、WPF 和系统 Evergreen WebView2。工作台页面、脚本和样式由连接的后台提供。0.1.4 为未签名试用版，Windows SmartScreen 可能提示。
 
 ## 使用试用包
 
-- 双击 `LocalAIAgentClient-0.1.3-windows-x64-setup.exe`，按当前用户安装到 `%LOCALAPPDATA%\Programs\LocalAIAgentClient`。安装器创建开始菜单入口并注册 `localaiagent://`。升级时重复运行安装器。
+- 双击 `LocalAIAgentClient-0.1.4-windows-x64-setup.exe`，按当前用户安装到 `%LOCALAPPDATA%\Programs\LocalAIAgentClient`。安装器创建开始菜单入口并注册 `localaiagent://`。升级时重复运行安装器。
 - 客户端需要 .NET Framework 4.8 或兼容就地更新，以及系统 Evergreen WebView2。试用包的 WebView2 版本检查设为 `141.0.3537.50`。安装器提供微软下载入口。[.NET Framework](https://dotnet.microsoft.com/download/dotnet-framework/net48) · [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
 - 首次打开选择「本机工作台」或「登录远程 Relay」。本机已有运行中的后台时直接连接，已安装时可点击启动，缺少后台时自动下载一次。独立后台默认安装到 `%LOCALAPPDATA%\Programs\LocalAIAgent`。
 - 在远程模式中，点「＋」选择账号和节点。在同一窗口切换页面会保留草稿。点「⋯」可以新建窗口、刷新、页内查找或进入全屏。
@@ -15,7 +15,7 @@
 - 启动本机后台后最多等待 20 秒。超时或启动失败时可以在当前窗口重试。本机模式每 5 秒探测后台。已连接的地址和令牌保持不变时，一次探测失败会保留当前工作台和草稿，连续两轮失败并复核后才显示停机页。后台恢复响应后会自动重连。
 - 每次启动的首个窗口保存和恢复自己的位置、尺寸和最大化状态。原显示器移除且标题栏不可达时，窗口居中打开。
 - 首窗口还会记住各账号的节点、标签顺序和最近使用的节点。下次普通启动首次进入远程时，客户端用账号重新核对节点列表。上次选中的节点无法恢复时，显示选择页或登录页。新建窗口和深链可直接进入自己的选择流程。
-- 隐藏节点页会请求 WebView2 挂起，切回时继续使用原页面。正在下载附件的页面等下载结束后再挂起。进行中的附件下载在发起窗口底部显示文件名、进度和取消按钮，下载完成后选择保存位置。
+- 切换到其他页面时，本机工作台和远程节点页会请求 WebView2 挂起。窗口连续最小化 30 秒后，当前工作台也会请求挂起。切回或还原时继续使用原页面，保留草稿。正在下载附件的页面继续运行，窗口底部显示文件名、进度和取消按钮，下载完成后选择保存位置。
 - 启动时检查一次客户端更新，窗口菜单也提供「检查客户端更新」。发现有新版时，点击提示可打开 Windows 客户端的 GitHub 发布页。
 - 诊断日志在客户端数据目录的 `client.log`，默认目录为 `%LOCALAPPDATA%\LocalAIAgentClient`。达到 512 KiB 后在下次写入时轮转，保留上一份 `client.log.1`。日志包含操作、异常类型、错误码和调用栈，窗口显示原始错误消息。
 
@@ -54,7 +54,7 @@ $env:LOCAL_AI_CLIENT_SKIP_UPDATE_CHECK = '1'  # 跳过启动自动检查，菜�
 从仓库用 **64 位 Windows PowerShell 5.1** 运行以下命令，可用便携包中的 SDK 库和系统 WebView2 检查一个 Environment 下的本机页、私密选择页及十个节点 Profile，以及节点挂起后恢复内存中草稿。测试存储写入临时目录，脚本输出系统和运行时版本。
 
 ```powershell
-powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File scripts/windows-client/verify-webview.ps1 -PortableZip .\build\windows-client\dist\LocalAIAgentClient-0.1.3-windows-x64-portable.zip
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File scripts/windows-client/verify-webview.ps1 -PortableZip .\build\windows-client\dist\LocalAIAgentClient-0.1.4-windows-x64-portable.zip
 ```
 
 在带 Python 3 的隔离 Windows 桌面中，解压最终便携包，从仓库根目录执行下面的命令，将客户端路径换成解压后的实际路径。脚本启动临时回环后台和真实客户端。它检查损坏账号文件时的本机连接、网页输入框中的 F11 全屏切换，以及探测连续 4 秒返回 503 后原草稿仍可读、登录次数仍为一次。随后检查附件连续两次 401 的续签及错误提示、后台停机、原地址恢复后的自动连接、启动超时和重试。运行时请让客户端保持前台。

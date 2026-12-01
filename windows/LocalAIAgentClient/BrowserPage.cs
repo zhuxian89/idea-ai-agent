@@ -51,7 +51,7 @@ namespace LocalAIAgentClient
         internal bool Popup => Window != Shell;
         internal bool Foreground => Window.IsActive && (Popup || (Shell.Current == this && Shell.ShowingPage));
         internal readonly DownloadTray Downloads;
-        private bool suspending;
+        private bool suspending, collapsedForMinimize;
         private readonly List<CoreWebView2DownloadOperation> downloads = new List<CoreWebView2DownloadOperation>();
         private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 280000000 };
         private string scriptId;
@@ -69,25 +69,39 @@ namespace LocalAIAgentClient
 
         internal void Show()
         {
-            if (Node != null && Core.IsSuspended) Core.Resume();
+            collapsedForMinimize = false;
+            if (Core != null && Core.IsSuspended) Core.Resume();
             View.Visibility = Visibility.Visible;
         }
 
         internal void Hide()
         {
+            collapsedForMinimize = false;
             View.Visibility = Visibility.Collapsed;
-            if (Node != null) View.Dispatcher.BeginInvoke(new Action(() => Shell.Run(SuspendIfHidden)),
+            if (Node != null || Local) View.Dispatcher.BeginInvoke(new Action(() => Shell.Run(SuspendIfHidden)),
                 System.Windows.Threading.DispatcherPriority.ContextIdle);
         }
 
         internal async Task SuspendIfHidden()
         {
-            if (Node == null || Popup || Disposed || suspending || View.Visibility == Visibility.Visible ||
-                downloads.Count != 0 || Core.IsSuspended) return;
+            if (!PageSuspension.Eligible(Node != null, Local, Popup, Disposed, downloads.Count) || suspending ||
+                Core == null || (Local && !Loaded)) return;
+            if (View.Visibility == Visibility.Visible) {
+                if (!Shell.MinimizeIdle || Shell.Current != this || !Shell.ShowingPage) return;
+                // 最小化仍会保留 WPF 控件的 Visible 状态，先隐藏再请求 WebView2 挂起。
+                collapsedForMinimize = true;
+                View.Visibility = Visibility.Collapsed;
+            }
+            if (Core.IsSuspended) return;
             suspending = true;
             try {
                 if (await Core.TrySuspendAsync() && !Disposed && View.Visibility == Visibility.Visible) Core.Resume();
             } finally { suspending = false; }
+        }
+
+        internal void RestoreFromMinimize()
+        {
+            if (collapsedForMinimize && !Disposed) Show();
         }
 
         internal async Task Initialize()
@@ -121,7 +135,11 @@ namespace LocalAIAgentClient
             };
             Core.NavigationCompleted += (_, e) => Shell.Run(async () => {
                 if (Disposed || e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled) return;
-                if (Local && !Popup) { await Shell.LocalFinished(this, e); return; }
+                if (Local && !Popup) {
+                    await Shell.LocalFinished(this, e);
+                    await SuspendIfHidden();
+                    return;
+                }
                 Loaded = e.IsSuccess && e.HttpStatusCode < 400;
                 if (Loaded) LastDocument = Address;
                 Shell.UpdateBar();

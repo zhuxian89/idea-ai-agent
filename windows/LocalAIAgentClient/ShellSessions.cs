@@ -71,6 +71,7 @@ namespace LocalAIAgentClient
                 rememberNodes = true;
             }
             UpdateBar();
+            if (MinimizeIdle) Run(p.SuspendIfHidden);
         }
 
         internal void Receive(Uri link)

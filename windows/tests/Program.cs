@@ -38,6 +38,12 @@ foreach (var account in new[] { "a", "b" })
 Equal(Routes.Profile("a", "1"), Routes.Profile("a", "1"), "stable profile");
 Equal(Routes.Filename(@"..\nest/CON.txt. "), "_CON.txt", "reserved filename");
 Equal(Routes.Filename("..."), "download", "empty filename");
+Equal(PageSuspension.Eligible(true, false, false, false, 0), true, "node page suspends");
+Equal(PageSuspension.Eligible(false, true, false, false, 0), true, "local page suspends");
+Equal(PageSuspension.Eligible(false, false, false, false, 0), false, "picker page stays running");
+Equal(PageSuspension.Eligible(true, false, true, false, 0), false, "popup stays running");
+Equal(PageSuspension.Eligible(true, false, false, true, 0), false, "disposed page is skipped");
+Equal(PageSuspension.Eligible(false, true, false, false, 1), false, "active download blocks suspend");
 
 var nav = new LocalNavigation();
 var attachment = new Uri(origin, "/p/demo/api/file?raw=1&download=1&path=a.txt");

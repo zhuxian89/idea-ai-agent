@@ -51,6 +51,8 @@ namespace LocalAIAgentClient
         private readonly Border segment = new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(2), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
         private readonly TextBlock brandName = new TextBlock { Text = "Local AI Agent", FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
         private WindowState savedState;
+        private readonly System.Windows.Threading.DispatcherTimer minimizeTimer = new System.Windows.Threading.DispatcherTimer { Interval = PageSuspension.MinimizeDelay };
+        internal bool MinimizeIdle { get; private set; }
         private bool fullscreen, closeAfterInstall;
         private bool trackingMaximizePress;
         private string barSignature, noticeChoices, themeSignature;
@@ -109,6 +111,11 @@ namespace LocalAIAgentClient
             Grid.SetColumn(right, 2); bar.Children.Add(right);
             BuildNotice();
             body.Children.Add(notice); Panel.SetZIndex(notice, 2);
+            minimizeTimer.Tick += (_, __) => {
+                minimizeTimer.Stop();
+                MinimizeIdle = WindowState == WindowState.Minimized;
+                if (MinimizeIdle && Current != null) Run(Current.SuspendIfHidden);
+            };
             StateChanged += (_, __) => OnStateChanged();
             OnStateChanged();
             Loaded += (_, __) => Run(() => {
@@ -139,7 +146,7 @@ namespace LocalAIAgentClient
             };
             Closed += (_, __) => {
                 SystemEvents.PowerModeChanged -= PowerChanged; SystemEvents.UserPreferenceChanged -= PreferenceChanged;
-                healthTimer.Stop();
+                healthTimer.Stop(); minimizeTimer.Stop();
                 closed = true; Backend.Changed -= HostChanged; Backend.Progress -= InstallProgress;
                 foreach (var page in pages.ToArray()) page.Dispose();
                 if (App.Recent == this) App.Recent = App.Windows.OfType<ShellWindow>().FirstOrDefault(w => w != this);
@@ -223,6 +230,10 @@ namespace LocalAIAgentClient
         private void OnStateChanged()
         {
             ((TextBlock)maximize.Content).Text = WindowState == WindowState.Maximized ? ShellStyle.RestoreGlyph : ShellStyle.MaximizeGlyph;
+            MinimizeIdle = false;
+            minimizeTimer.Stop();
+            if (WindowState == WindowState.Minimized) minimizeTimer.Start();
+            else if (ShowingPage) Current?.RestoreFromMinimize();
             // In a normal window the WebView2 child HWND and title-bar buttons must leave
             // the chrome's resize hit area free, including the corners.
             if (fullscreen) root.Margin = new Thickness(0);

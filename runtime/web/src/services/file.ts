@@ -69,27 +69,68 @@ type CachedFileRecord = {
   file: FilePayload;
 };
 
-type StoredCacheKey = Pick<CachedFileRecord, "key" | "rootId" | "path" | "touchedAt">;
-
 type FileResponse = {
   file?: FilePayload | null;
 };
 
 const remoteCacheScope = typeof window !== "undefined" ? /^\/n\/[^/]+(?:\/p\/[^/]+)?(?=\/|$)/.exec(window.location?.pathname || "")?.[0] || "" : "";
 const DB_NAME = "mindfs-file-cache" + remoteCacheScope;
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = "files";
 const MAX_CACHE_ENTRIES = 200;
 const LS_RECORD_PREFIX = "mindfs-file-cache-record:" + (remoteCacheScope ? remoteCacheScope + ":" : "");
 const LS_MAX_RECORD_BYTES = 256 * 1024;
 const LS_MAX_RECORDS = 50;
 
-const memoryCache = new Map<string, FilePayload>();
+// 按 UTF-16 码元估算已解码正文；增量预览只占用当前分片的预算。
+const MEMORY_CONTENT_BUDGET = 16 * 1024 * 1024;
+
+class MemoryFileCache {
+  private entries = new Map<string, { rootId: string; path: string; file: FilePayload; bytes: number }>();
+  private bytes = 0;
+
+  get(key: string): FilePayload | null {
+    const entry = this.entries.get(key);
+    if (!entry) return null;
+    this.entries.delete(key);
+    this.entries.set(key, entry);
+    return entry.file;
+  }
+
+  set(key: string, rootId: string, path: string, file: FilePayload): void {
+    this.delete(key);
+    const bytes = (file.content?.length || 0) * 2;
+    if (bytes > MEMORY_CONTENT_BUDGET) return;
+    this.entries.set(key, { rootId, path, file, bytes });
+    this.bytes += bytes;
+    for (const oldest of this.entries.keys()) {
+      if (this.bytes <= MEMORY_CONTENT_BUDGET && this.entries.size <= MAX_CACHE_ENTRIES) break;
+      this.delete(oldest);
+    }
+  }
+
+  delete(key: string): void {
+    const entry = this.entries.get(key);
+    if (entry) {
+      this.bytes -= entry.bytes;
+      this.entries.delete(key);
+    }
+  }
+
+  clearMatching(rootId: string, path?: string, keepKey?: string): void {
+    for (const [key, entry] of this.entries) {
+      if (key !== keepKey && entry.rootId === rootId && (path === undefined || entry.path === path)) this.delete(key);
+    }
+  }
+}
+
+const memoryCache = new MemoryFileCache();
 // Avoid repeatedly requesting missing raw assets. File-change invalidation clears
 // this cache immediately; the TTL only covers missed or disconnected WS events.
 const rawFileFailures = new Map<string, number>();
 const RAW_FILE_FAILURE_TTL_MS = 60_000;
 let dbPromise: Promise<IDBDatabase> | null = null;
+let blockedInvalidations: Map<string, { rootId: string; path?: string }> | null = null;
 
 function buildCacheKey(rootId: string, path: string, readMode: ReadMode, cursor: number): string {
   return [rootId, path, readMode, String(cursor)].join("::");
@@ -175,39 +216,30 @@ function removeCachedRecordFromLocalStorage(cacheKey: string): void {
   }
 }
 
-function listLocalStorageRecords(): CachedFileRecord[] {
+function localStorageKeys(prefix: string): string[] {
   if (typeof window === "undefined") {
     return [];
   }
-  const records: CachedFileRecord[] = [];
+  const keys: string[] = [];
   try {
     for (let i = 0; i < window.localStorage.length; i += 1) {
       const key = window.localStorage.key(i);
-      if (!key || !key.startsWith(LS_RECORD_PREFIX)) {
-        continue;
-      }
-      const raw = window.localStorage.getItem(key);
-      if (!raw) {
-        continue;
-      }
-      try {
-        const parsed = JSON.parse(raw) as CachedFileRecord | null;
-        if (parsed?.key && parsed?.file) {
-          records.push(parsed);
-        }
-      } catch {
-      }
+      if (key?.startsWith(LS_RECORD_PREFIX + prefix)) keys.push(key.slice(LS_RECORD_PREFIX.length));
     }
   } catch {
   }
-  return records;
+  return keys;
 }
 
 function pruneLocalStorageRecords(): void {
-  const records = listLocalStorageRecords();
-  if (records.length <= LS_MAX_RECORDS) {
-    return;
+  const keys = localStorageKeys("");
+  if (keys.length <= LS_MAX_RECORDS) return;
+  const records: { key: string; touchedAt: number }[] = [];
+  for (const key of keys) {
+    const record = loadCachedRecordFromLocalStorage(key);
+    if (record) records.push({ key, touchedAt: record.touchedAt });
   }
+  if (records.length <= LS_MAX_RECORDS) return;
   records
     .sort((a, b) => a.touchedAt - b.touchedAt)
     .slice(0, records.length - LS_MAX_RECORDS)
@@ -225,15 +257,34 @@ function openDB(): Promise<IDBDatabase> {
   }
   dbPromise = new Promise((resolve, reject) => {
     const request = window.indexedDB.open(DB_NAME, DB_VERSION);
-    request.onerror = () => reject(request.error || new Error("failed to open indexeddb"));
+    request.onerror = () => {
+      blockedInvalidations = null;
+      reject(request.error || new Error("failed to open indexeddb"));
+    };
     request.onupgradeneeded = () => {
       const db = request.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        const store = db.createObjectStore(STORE_NAME, { keyPath: "key" });
-        store.createIndex("touchedAt", "touchedAt", { unique: false });
-      }
+      const store = db.objectStoreNames.contains(STORE_NAME)
+        ? request.transaction!.objectStore(STORE_NAME)
+        : db.createObjectStore(STORE_NAME, { keyPath: "key" });
+      if (!store.indexNames.contains("touchedAt")) store.createIndex("touchedAt", "touchedAt");
+      // 在原 store 上建立索引，让旧版本缓存也能按项目和完整路径精确清理。
+      store.createIndex("rootId", "rootId");
+      store.createIndex("rootPath", ["rootId", "path"]);
     };
-    request.onsuccess = () => resolve(request.result);
+    // 旧标签页可能持续占用 v1；等待它关闭期间，预览仍可走网络和 localStorage。
+    request.onblocked = () => {
+      blockedInvalidations = new Map();
+      reject(new Error("file cache upgrade blocked"));
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => { db.close(); dbPromise = null; };
+      dbPromise = Promise.resolve(db);
+      // 升级被旧标签页阻塞时只记录失效范围，恢复后先删旧副本，避免重新读出过期内容。
+      for (const { rootId, path } of blockedInvalidations?.values() ?? []) invalidateStoredRecords(rootId, path);
+      blockedInvalidations = null;
+      resolve(db);
+    };
   });
   return dbPromise;
 }
@@ -254,19 +305,8 @@ function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => 
       tx.onerror = () => reject(tx.error || new Error("indexeddb transaction failed"));
       tx.onabort = () => reject(tx.error || new Error("indexeddb transaction aborted"));
     });
-    return run(store).then(async (result) => {
-      await completion;
-      return result;
-    });
+    return Promise.all([run(store), completion]).then(([result]) => result);
   });
-}
-
-function readMemoryCache(cacheKey: string): FilePayload | null {
-  return memoryCache.get(cacheKey) || null;
-}
-
-function writeMemoryCache(cacheKey: string, file: FilePayload): void {
-  memoryCache.set(cacheKey, file);
 }
 
 async function loadCachedRecord(cacheKey: string): Promise<CachedFileRecord | null> {
@@ -284,67 +324,66 @@ async function loadCachedRecord(cacheKey: string): Promise<CachedFileRecord | nu
   }
 }
 
-async function saveCachedRecord(record: CachedFileRecord): Promise<void> {
+async function saveCachedRecord(record: CachedFileRecord, replaceSiblings = false): Promise<void> {
+  if (replaceSiblings) clearPreviewCopies(record.rootId, record.path, record.key);
   saveCachedRecordToLocalStorage(record);
   try {
-    await withStore("readwrite", (store) => requestToPromise(store.put(record)));
-  } catch {
-  }
-}
-
-async function deleteCachedRecords(match: (record: StoredCacheKey) => boolean): Promise<void> {
-  try {
+    // 新版本写入和旧版本删除共用事务，并发加载 full / incremental 时保留最后一次写入。
     await withStore("readwrite", async (store) => {
-      const entries = (await requestToPromise(store.getAll() as IDBRequest<StoredCacheKey[]>)) || [];
-      entries.forEach((entry) => {
-        if (!match(entry)) {
-          return;
-        }
-        store.delete(entry.key);
-        memoryCache.delete(entry.key);
-        removeCachedRecordFromLocalStorage(entry.key);
-      });
-    });
-  } catch {
-  }
-}
-
-async function pruneCache(): Promise<void> {
-  try {
-    await withStore("readwrite", async (store) => {
-      const entries = (await requestToPromise(store.getAll() as IDBRequest<StoredCacheKey[]>)) || [];
-      if (entries.length <= MAX_CACHE_ENTRIES) {
-        return;
+      await requestToPromise(store.put(record));
+      if (replaceSiblings) {
+        await deleteIndexedRecords(store, record.rootId, record.path, record.key);
+        await pruneCache(store);
       }
-      entries
-        .sort((a, b) => a.touchedAt - b.touchedAt)
-        .slice(0, entries.length - MAX_CACHE_ENTRIES)
-        .forEach((entry) => {
-          store.delete(entry.key);
-          memoryCache.delete(entry.key);
-          removeCachedRecordFromLocalStorage(entry.key);
-        });
     });
   } catch {
+    if (replaceSiblings) rememberBlockedInvalidation(record.rootId, record.path);
   }
 }
 
-function clearSiblingMemoryCaches(rootId: string, path: string, keepKey: string): void {
-  const prefix = buildCacheKeyPrefix(rootId, path);
-  for (const key of memoryCache.keys()) {
-    if (key !== keepKey && key.startsWith(prefix)) {
-      memoryCache.delete(key);
-    }
+function clearPreviewCopies(rootId: string, path?: string, keepKey?: string): void {
+  memoryCache.clearMatching(rootId, path, keepKey);
+  const prefix = path === undefined ? rootId + "::" : buildCacheKeyPrefix(rootId, path);
+  for (const key of localStorageKeys(prefix)) {
+    if (key === keepKey) continue;
+    const record = loadCachedRecordFromLocalStorage(key);
+    if (record?.rootId === rootId && (path === undefined || path === record.path)) removeCachedRecordFromLocalStorage(key);
   }
 }
 
-async function clearSiblingPersistentCaches(rootId: string, path: string, keepKey: string): Promise<void> {
-  await deleteCachedRecords((record) => {
-    if (record.key === keepKey) {
-      return false;
-    }
-    return record.rootId === rootId && record.path === path;
+async function deleteIndexedRecords(store: IDBObjectStore, rootId: string, path?: string, keepKey?: string): Promise<void> {
+  const keys = path === undefined
+    ? store.index("rootId").getAllKeys(rootId)
+    : store.index("rootPath").getAllKeys([rootId, path]);
+  for (const key of await requestToPromise(keys)) {
+    if (key !== keepKey) store.delete(key);
+  }
+}
+
+function deleteCachedRecords(rootId: string, path?: string): void {
+  clearPreviewCopies(rootId, path);
+  invalidateStoredRecords(rootId, path);
+}
+
+function rememberBlockedInvalidation(rootId: string, path?: string): void {
+  blockedInvalidations?.set(JSON.stringify([rootId, path]), { rootId, path });
+}
+
+function invalidateStoredRecords(rootId: string, path?: string): void {
+  void withStore("readwrite", (store) => deleteIndexedRecords(store, rootId, path)).catch(() => {
+    rememberBlockedInvalidation(rootId, path);
   });
+}
+
+async function pruneCache(store: IDBObjectStore): Promise<void> {
+  const excess = await requestToPromise(store.count()) - MAX_CACHE_ENTRIES;
+  if (excess <= 0) return;
+  const keys = await requestToPromise(store.index("touchedAt").getAllKeys(undefined, excess));
+  for (const key of keys) {
+    store.delete(key);
+    memoryCache.delete(key as string);
+    removeCachedRecordFromLocalStorage(key as string);
+  }
 }
 
 async function persistExactCache(
@@ -355,7 +394,7 @@ async function persistExactCache(
   cursor: number,
   file: FilePayload,
 ): Promise<void> {
-  writeMemoryCache(cacheKey, file);
+  memoryCache.set(cacheKey, rootId, path, file);
   await saveCachedRecord({
     type: "file",
     key: cacheKey,
@@ -365,10 +404,7 @@ async function persistExactCache(
     cursor,
     touchedAt: Date.now(),
     file,
-  });
-  clearSiblingMemoryCaches(rootId, path, cacheKey);
-  await clearSiblingPersistentCaches(rootId, path, cacheKey);
-  void pruneCache();
+  }, true);
 }
 
 function buildFileURL(rootId: string, path: string, readMode: ReadMode, cursor: number, mtime?: string): string {
@@ -412,7 +448,7 @@ export async function getCachedFile(params: Omit<FetchFileParams, "timeoutMs">):
   const cursor = normalizeCursor(params.cursor);
   const cacheKey = buildCacheKey(params.rootId, params.path, readMode, cursor);
 
-  const inMemory = readMemoryCache(cacheKey);
+  const inMemory = memoryCache.get(cacheKey);
   if (inMemory) {
     return inMemory;
   }
@@ -422,7 +458,7 @@ export async function getCachedFile(params: Omit<FetchFileParams, "timeoutMs">):
     return null;
   }
 
-  writeMemoryCache(cacheKey, record.file);
+  memoryCache.set(cacheKey, params.rootId, params.path, record.file);
   void saveCachedRecord({
     ...record,
     touchedAt: Date.now(),
@@ -431,15 +467,8 @@ export async function getCachedFile(params: Omit<FetchFileParams, "timeoutMs">):
 }
 
 export function invalidateFileCache(rootId: string, path: string): void {
-  const prefix = buildCacheKeyPrefix(rootId, path);
   rawFileFailures.delete(buildRawFileFailureKey(rootId, path));
-  for (const key of memoryCache.keys()) {
-    if (key.startsWith(prefix)) {
-      memoryCache.delete(key);
-      removeCachedRecordFromLocalStorage(key);
-    }
-  }
-  void deleteCachedRecords((record) => record.rootId === rootId && record.path === path);
+  deleteCachedRecords(rootId, path);
 }
 
 export function clearFileCacheForRoot(rootId: string): void {
@@ -449,13 +478,7 @@ export function clearFileCacheForRoot(rootId: string): void {
       rawFileFailures.delete(key);
     }
   }
-  for (const key of memoryCache.keys()) {
-    if (key.startsWith(prefix)) {
-      memoryCache.delete(key);
-      removeCachedRecordFromLocalStorage(key);
-    }
-  }
-  void deleteCachedRecords((record) => record.rootId === rootId);
+  deleteCachedRecords(rootId);
 }
 
 export async function fetchFile(params: FetchFileParams): Promise<FilePayload | null> {
@@ -490,7 +513,7 @@ export async function fetchFile(params: FetchFileParams): Promise<FilePayload | 
       }
       const record = await loadCachedRecord(cacheKey);
       if (hasUsableCachedContent(record?.file)) {
-        writeMemoryCache(cacheKey, record!.file);
+        memoryCache.set(cacheKey, params.rootId, params.path, record!.file);
         return record!.file;
       }
       const retryURL = buildFileURL(params.rootId, params.path, readMode, cursor);
