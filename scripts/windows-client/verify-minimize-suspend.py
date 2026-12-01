@@ -4,17 +4,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+from runpy import run_path
 import shutil
 import subprocess
 import tempfile
 import threading
 import time
 
-from importlib.machinery import SourceFileLoader
-
-session = SourceFileLoader("verify_local_session", str(Path(__file__).with_name("verify-local-session.py"))).load_module()
-powershell = session.powershell
-wait_for_text = session.wait_for_text
+session = run_path(str(Path(__file__).with_name("verify-local-session.py")))
+powershell = session["powershell"]
+wait_for_text = session["wait_for_text"]
 
 SHOW = """
     Add-Type -Namespace Native -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);'
