@@ -3,6 +3,9 @@ status: in_progress
 entrypoint: README.md
 current_step: requirement-task-row
 steps:
+- id: windows-client-014-release
+  description: Windows x64 0.1.4 安装器已公开。升级、挂起、草稿、卸载与旧库迁移通过，两份安装器逐字节一致。
+  status: done
 - id: windows-client-memory
   description: 开发版已通过本机页隐藏、最小化、草稿恢复、WebSocket 游标补发、跨挂起阈值下载及文件缓存回归。内存与耗时对照见 implementation。
   status: done

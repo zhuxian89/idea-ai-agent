@@ -1,3 +1,9 @@
+## Windows 客户端 0.1.4 发布
+
+发布标签 `windows-client-v0.1.4` 指向 `8012798`。GitHub Windows 运行器通过两个作业，覆盖两项旧库迁移、129 项契约断言、跨版本安装、真实窗口、本机会话及卸载。安装后的工作台在最小化前 3 秒有 15 次心跳，挂起后 5 秒为 0，还原后 3 秒为 15，保留未发送草稿且只登录一次。公开 EXE 为 3,091,935 字节，匿名回读与验证产物逐字节一致，SHA-256 为 `6282259856c641b831c72e02a5f4963214f4fe0a90198b7c79e29e24b195d034`。[试用版下载](https://github.com/zhuxian89/idea-ai-agent/releases/tag/windows-client-v0.1.4) · [通过的工作流](https://github.com/zhuxian89/idea-ai-agent/actions/runs/46562148916)
+
+首轮 Windows 运行器完成旧库迁移、覆盖升级和本机会话回归，运行最小化验证脚本时遇到 Python 已移除的 `SourceFileLoader.load_module()`。提交 `8012798` 改用标准库 `runpy.run_path` 加载测试辅助函数，再次从干净检出构建。[首轮日志](https://github.com/zhuxian89/idea-ai-agent/actions/runs/46561201527)
+
 ## Windows 客户端内存优化
 
 开发基线 `fa49886`。Windows net48 x64 Release 构建成功，C# 契约测试 129 项通过。网页 TypeScript 类型检查、Vite 生产构建以及 25 项缓存、项目树、流生命周期和重连测试通过。重连测试首次缺少 Playwright 的 Chromium，下载到临时目录后重跑通过。

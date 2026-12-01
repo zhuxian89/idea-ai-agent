@@ -1,8 +1,10 @@
 # 独立后端计划与进度
 
-## Windows 客户端内存优化（2026-12-01，开发版）
+## Windows 客户端 0.1.4（2026-12-01）
 
-本机及节点工作台支持隐藏挂起、持续最小化 30 秒挂起。网页文件预览缓存改为按索引清理，并限制解码正文预算。隔离窗口实测可保留草稿与恢复心跳，本轮小页面样本未观测到进程树工作集下降。[验证记录](standalone-backend-implementation.md#windows-客户端内存优化)
+Windows x64 试用版已公开，本机及节点工作台支持隐藏挂起、持续最小化 30 秒挂起。最终 EXE 经覆盖升级、还原保留草稿及卸载验证，匿名下载与 CI 成品逐字节一致。[下载安装器](https://github.com/zhuxian89/idea-ai-agent/releases/download/windows-client-v0.1.4/LocalAIAgentClient-0.1.4-windows-x64-setup.exe) · [发布记录](standalone-backend-implementation.md#windows-客户端-014-发布)
+
+网页文件预览缓存已在源码中改为按索引清理，并限制解码正文预算，待含此改动的后台版本发布。[内存与缓存验证记录](standalone-backend-implementation.md#windows-客户端内存优化)
 
 
 ## 独立后台 0.1.75
