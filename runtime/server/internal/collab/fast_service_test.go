@@ -87,6 +87,13 @@ func TestMeetingMembersSendTheirOwnFastService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := svc.PauseRun(cleanupCtx, "root", created.Run.ID); err != nil {
+			t.Errorf("stop meeting worker before removing test directories: %v", err)
+		}
+	})
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		runner.mu.Lock()

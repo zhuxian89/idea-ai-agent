@@ -165,6 +165,11 @@ test("需求理解：手机快速模式与会议使用双行输入框，需求�
       });
     });
     await page.goto("https://req.test/" + (phone ? "?device=phone" : ""));
+    // Wait for discovery before opening the setup that selects its initial members.
+    const agentSelector = page.locator('[data-onboarding="agent-selector"] > button:visible').first();
+    await agentSelector.click();
+    await expect(page.locator('[data-agent-row="claude"] > button').first()).toBeEnabled();
+    await page.keyboard.press("Escape");
     await page
       .locator(
         phone ? ".remote-phone-chat-header .collab-entry-btn" : ".remote-topbar .collab-entry-btn:visible",
