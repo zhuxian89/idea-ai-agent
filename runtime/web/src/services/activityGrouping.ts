@@ -17,7 +17,7 @@ const ordinaryOperations = new Set(["execute", "read", "list", "search", "web_se
 function ordinarySegment(view: ToolActivityView): boolean {
   return Boolean(view.ref && view.agent && view.sourceTurnKey && !view.requiresInteraction &&
     view.source !== "user_shell" && ordinaryOperations.has(view.operation) &&
-    (view.state === "running" || view.state === "completed"));
+    (view.state === "completed" || view.state === "failed"));
 }
 
 function sameSegment(left: ToolActivityView, right: ToolActivityView): boolean {
@@ -25,9 +25,7 @@ function sameSegment(left: ToolActivityView, right: ToolActivityView): boolean {
     left.agent === right.agent && left.sourceTurnKey === right.sourceTurnKey;
 }
 
-export function groupCompletedActivities(entries: readonly ActivitySegmentEntry[], context: {
-  closedTurnKeys: ReadonlySet<string>; minGroupSize: 3;
-}): readonly (ActivitySegmentEntry | ActivityGroup)[] {
+export function groupCompletedActivities(entries: readonly ActivitySegmentEntry[]): readonly (ActivitySegmentEntry | ActivityGroup)[] {
   // Updates describe the same invocation. Keep its first position and latest
   // view, including a corrected terminal outcome, without counting it again.
   const latest = new Map<string, ActivityEntry>();
@@ -35,25 +33,12 @@ export function groupCompletedActivities(entries: readonly ActivitySegmentEntry[
   const seen = new Set<string>();
   const output: (ActivitySegmentEntry | ActivityGroup)[] = [];
   let segment: ActivityEntry[] = [];
-  const flush = (closed: boolean) => {
-    if (!closed) output.push(...segment);
-    else {
-      let completed: ActivityEntry[] = [];
-      const flushCompleted = () => {
-        if (completed.length >= context.minGroupSize) {
-          const first = completed[0].view;
-          output.push({ type: "activity_group", key: JSON.stringify([
-            "activity_group", first.ref!.rootId, first.ref!.sessionKey, first.agent, first.sourceTurnKey, first.key,
-          ]), agent: first.agent!, sourceTurnKey: first.sourceTurnKey!, items: completed.map(entry => entry.view) });
-        } else output.push(...completed);
-        completed = [];
-      };
-      for (const entry of segment) {
-        if (entry.view.state === "completed") completed.push(entry);
-        else { flushCompleted(); output.push(entry); }
-      }
-      flushCompleted();
-    }
+  const flush = () => {
+    if (segment.length === 0) return;
+    const first = segment[0].view;
+    output.push({ type: "activity_group", key: JSON.stringify([
+      "activity_group", first.ref!.rootId, first.ref!.sessionKey, first.agent, first.sourceTurnKey, first.key,
+    ]), agent: first.agent!, sourceTurnKey: first.sourceTurnKey!, items: segment.map(entry => entry.view) });
     segment = [];
   };
   for (let entry of entries) {
@@ -63,23 +48,20 @@ export function groupCompletedActivities(entries: readonly ActivitySegmentEntry[
       entry = latest.get(entry.view.key)!;
     }
     if (entry.type === "boundary" || !ordinarySegment(entry.view)) {
-      flush(true);
+      flush();
       output.push(entry);
     } else {
-      if (segment.length && !sameSegment(segment[0].view, entry.view)) flush(true);
+      if (segment.length && !sameSegment(segment[0].view, entry.view)) flush();
       segment.push(entry);
     }
   }
-  flush(Boolean(segment[0]?.view.sourceTurnKey && context.closedTurnKeys.has(segment[0].view.sourceTurnKey)));
+  flush();
   return output;
 }
 
-export function projectActivityTimeline(timeline: readonly TimelineItem[], context: Omit<ActivityContext, "requiresInteraction"> & {
-  tailClosed: boolean;
-}) {
+export function projectActivityTimeline(timeline: readonly TimelineItem[], context: Omit<ActivityContext, "requiresInteraction">) {
   const originals = new Map<string, { item: TimelineItem; index: number }>();
   const entries: ActivitySegmentEntry[] = [];
-  const closedTurnKeys = new Set<string>();
   timeline.forEach((item, index) => {
     const localKey = JSON.stringify(["timeline", context.rootId, context.sessionKey, item.id]);
     if (item.type !== "tool") {
@@ -99,7 +81,6 @@ export function projectActivityTimeline(timeline: readonly TimelineItem[], conte
     const previous = originals.get(view.key);
     originals.set(view.key, { item: previous ? { ...item, id: previous.item.id } : item, index: previous?.index ?? index });
     entries.push({ type: "activity", view });
-    if (context.tailClosed && view.sourceTurnKey) closedTurnKeys.add(view.sourceTurnKey);
   });
-  return { rows: groupCompletedActivities(entries, { closedTurnKeys, minGroupSize: 3 }), originals };
+  return { rows: groupCompletedActivities(entries), originals };
 }

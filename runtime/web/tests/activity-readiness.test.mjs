@@ -30,7 +30,7 @@ test('activity readiness: layout, access and bounded large histories', async t =
     await page.addStyleTag({ content: styles + `\n#fixture {height:100vh;min-width:0} body {zoom:${zoom}}` });
     for (const file of bundle.outputFiles.filter(file => file.path.endsWith('.css'))) await page.addStyleTag({ content: file.text });
     await page.addScriptTag({ content: bundle.outputFiles.find(file => file.path.endsWith('.js')).text });
-    await page.locator('[data-tool-activity]').first().waitFor();
+    await page.locator('[data-activity-group]').first().waitFor();
     return page;
   }
   const button = page => page.locator('[data-activity-group] button').first();
@@ -73,33 +73,35 @@ test('activity readiness: layout, access and bounded large histories', async t =
     writeFileSync(path.join(reports, 'layout.json'), JSON.stringify(matrix, null, 2));
   });
 
-  await t.test('1000 items: alternating same-machine flat/grouped render measurements', async t => {
+  await t.test('1000 items: alternating collapsed and expanded render measurements', async t => {
     const page = await open(t);
     const samples = [];
-    for (let round = 0; round < 6; round++) for (const grouped of (round % 2 ? [true, false] : [false, true])) {
+    for (let round = 0; round < 6; round++) for (const expanded of (round % 2 ? [true, false] : [false, true])) {
       await page.evaluate(() => window.setSession({exchanges: []}));
       await expect(page.locator('[data-activity-group], [data-tool-activity]')).toHaveCount(0);
-      const sample = await page.evaluate(async grouped => {
-        const calls = Array.from({length: 1000}, (_, i) => window.call('many-' + i));
-        const exchanges = window.exchanges(calls);
-        // The flat baseline is the same F1–F6 UI with the tail still open.
-        const start = performance.now();
-        window.setSession({pending: !grouped, exchanges});
-        const selector = grouped ? '[data-activity-group]' : '[data-tool-activity]';
-        await new Promise(resolve => {
-          const check = () => document.querySelectorAll(selector).length === (grouped ? 1 : 1000) ? requestAnimationFrame(resolve) : requestAnimationFrame(check);
+      const sample = await page.evaluate(async ({round, expanded}) => {
+        const calls = Array.from({length: 1000}, (_, i) => window.call(`many-${round}-${expanded}-${i}`));
+        const waitForCount = (selector, count) => new Promise(resolve => {
+          const check = () => document.querySelectorAll(selector).length === count ? requestAnimationFrame(resolve) : requestAnimationFrame(check);
           requestAnimationFrame(check);
         });
-        return {grouped, renderMs: performance.now() - start, nodes: document.querySelectorAll('#fixture *').length,
+        const start = performance.now();
+        window.setSession({pending: true, exchanges: window.exchanges(calls)});
+        await waitForCount('[data-activity-group] > button[aria-expanded="false"]', 1);
+        if (expanded) {
+          document.querySelector('[data-activity-group] > button').click();
+          await waitForCount('[data-tool-activity]', 1000);
+        }
+        return {expanded, renderMs: performance.now() - start, nodes: document.querySelectorAll('#fixture *').length,
           details: document.querySelectorAll('[data-activity-details], pre').length, requests: window.requests.length};
-      }, grouped);
+      }, {round, expanded});
       assert.equal(sample.requests, 0); assert.equal(sample.details, 0);
       samples.push({round, ...sample});
     }
     const median = values => values.sort((a,b) => a-b)[Math.floor(values.length/2)];
-    const result = {baseline: 'same current UI, open flat tail versus completed grouped tail; first round warmup excluded; one animation frame after DOM commit; not a pre-F1 benchmark',
+    const result = {baseline: 'mount with collapsed summary versus mount and expand all rows; first round warmup excluded',
       browser: browser.version(), samples,
-      medianMs: Object.fromEntries([false,true].map(grouped => [grouped ? 'grouped' : 'flat', median(samples.filter(s => s.round > 0 && s.grouped === grouped).map(s => s.renderMs))]))};
+      medianMs: Object.fromEntries([false,true].map(expanded => [expanded ? 'expanded' : 'collapsed', median(samples.filter(s => s.round > 0 && s.expanded === expanded).map(s => s.renderMs))]))};
     writeFileSync(path.join(reports, 'performance.json'), JSON.stringify(result, null, 2));
   });
 

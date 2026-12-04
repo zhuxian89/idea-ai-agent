@@ -41,13 +41,38 @@ test('completed activity groups in the real SessionViewer', async t => {
   const count = page => page.evaluate(() => window.requests.length);
   const closeSegment = page => page.evaluate(() => window.append({ role: 'assistant', content: '项目说明已核对，接下来检查测试。', seq: 3 }));
 
+  await t.test('two completed commands with compound operations share one collapsed row', async t => {
+    const page = await open(t);
+    await page.evaluate(() => {
+      const command = (id, types) => window.call(id, { activity: {
+        schemaVersion: 1, agent: 'codex', origin: 'live', operation: 'execute', source: 'agent', outcome: 'completed',
+        actions: types.map(type => ({ type })),
+      } });
+      window.setSession({ exchanges: window.exchanges([command('compound-1', ['search', 'read', 'search'])]) });
+      window.secondCommand = command('compound-2', ['search', 'read']);
+    });
+    await expect(groups(page)).toHaveCount(1, { timeout: 1500 });
+    await expect(groupButton(page)).toHaveText('运行了 1 条命令');
+    const key = await groups(page).getAttribute('data-activity-group');
+    await page.evaluate(() => window.append({ role: 'tool', toolCall: window.secondCommand }));
+    await expect(groupButton(page)).toHaveText('运行了 2 条命令');
+    await expect(groups(page)).toHaveAttribute('data-activity-group', key);
+    await expect(groupButton(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('[data-tool-activity]')).toHaveCount(0);
+    await groupButton(page).click();
+    await expect(header(page, 'compound-1')).toContainText('执行 3 项操作');
+    await expect(header(page, 'compound-2')).toContainText('执行 2 项操作');
+  });
+
   for (const agent of ['codex', 'claude']) await t.test(`${agent}: open tail stays stable, closed groups are quiet and do not fetch child logs`, async t => {
     const page = await open(t);
     await page.evaluate(agent => { window.setSession({ agent, exchanges: window.exchanges([1, 2, 3].map(i => window.call('call-' + i)), agent) }); }, agent);
     await page.evaluate(() => window.event());
     await page.clock.runFor(15000);
-    await expect(groups(page)).toHaveCount(0);
-    await expect(page.locator('[data-tool-activity]')).toHaveCount(3);
+    await expect(groups(page)).toHaveCount(1);
+    await expect(groupButton(page)).toHaveText('运行了 3 条命令');
+    await expect(groupButton(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('[data-tool-activity]')).toHaveCount(0);
     await expect(page.locator('.session-activity-time')).toHaveText('已等待 15 秒 · 最近更新于 15 秒前');
     await closeSegment(page);
     await expect(groupButton(page)).toHaveText('运行了 3 条命令');
@@ -79,9 +104,10 @@ test('completed activity groups in the real SessionViewer', async t => {
 
   await t.test('focused closed child keeps its DOM/focus when the segment groups and stays visible after blur', async t => {
     const page = await open(t);
+    await page.evaluate(() => window.updateCall('call-2', { status: 'running' }));
     await header(page, 'call-2').focus();
     await header(page, 'call-2').evaluate(el => { window.savedHeader = el; });
-    await closeSegment(page);
+    await page.evaluate(() => window.updateCall('call-2', { status: 'completed' }));
     await expect(groupButton(page)).toHaveAttribute('aria-expanded', 'true');
     await expect(header(page, 'call-2')).toBeFocused();
     assert.equal(await header(page, 'call-2').evaluate(el => window.savedHeader === el), true);
@@ -92,12 +118,13 @@ test('completed activity groups in the real SessionViewer', async t => {
 
   await t.test('opened child retains DOM, scroll and selection through auto-grouping; group/session switches restore choices', async t => {
     const page = await open(t, 720);
+    await page.evaluate(() => window.updateCall('call-2', { status: 'unknown' }));
     await page.evaluate(() => { window.detailText['call-2'] = '长日志\n'.repeat(180); });
     await header(page, 'call-2').click();
     const detail = tool(page, 'call-2').locator('[data-activity-details]');
     await expect(detail).toContainText('长日志');
     await detail.evaluate(el => { window.savedDetail = el; el.scrollTop = 80; el.dispatchEvent(new Event('scroll')); el.focus(); });
-    await closeSegment(page);
+    await page.evaluate(() => window.updateCall('call-2', { status: 'completed' }));
     await expect(groupButton(page)).toHaveAttribute('aria-expanded', 'true');
     assert.equal(await detail.evaluate(el => el === window.savedDetail && el.scrollTop === 80 && document.activeElement === el), true);
     assert.equal(await count(page), 1);
@@ -156,7 +183,7 @@ test('completed activity groups in the real SessionViewer', async t => {
     await expect(groupButton(fresh)).toHaveAttribute('aria-expanded', 'false');
   });
 
-  await t.test('failure, shell, diff, task and actionable questions remain outside groups', async t => {
+  await t.test('failure folds into the collapsed group; shell, diff, task and actionable questions remain outside groups', async t => {
     const page = await open(t, 720);
     await page.evaluate(() => window.setSession({ exchanges: [
       ...window.exchanges([1, 2, 3].map(i => window.call('call-' + i))),
@@ -167,7 +194,11 @@ test('completed activity groups in the real SessionViewer', async t => {
       { role: 'tool', agent: 'codex', toolCall: window.call('question', { kind: 'ask_user', status: 'running', title: '选择验证方式', meta: { questions: [{ question: '如何验证？', options: [{ label: '运行测试' }, { label: '检查类型' }] }] } }) },
     ] }));
     await expect(groups(page)).toHaveCount(1);
+    await expect(groupButton(page)).toHaveText('运行了 4 条命令');
+    await expect(groupButton(page)).toHaveAttribute('aria-expanded', 'false');
+    await groupButton(page).click();
     await expect(header(page, 'failed')).toContainText('失败');
+    await groupButton(page).click();
     await expect(page.getByText('user shell output', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '修改文件' })).toBeVisible();
     await expect(page.getByRole('button', { name: /子任务/ }).first()).toBeVisible();
@@ -183,11 +214,11 @@ test('completed activity groups in the real SessionViewer', async t => {
   await t.test('loading and disconnection do not close active tails; ending without successful tool evidence stays unknown', async t => {
     const page = await open(t);
     await page.evaluate(() => { window.setScope({ connected: false }); window.updateCall('call-3', { status: 'running' }); });
-    await expect(groups(page)).toHaveCount(0);
+    await expect(groupButton(page)).toHaveText('运行了 2 条命令');
     await page.evaluate(() => { window.setScope({ loading: true }); window.setSession({ pending: false }); });
-    await expect(groups(page)).toHaveCount(0);
+    await expect(groupButton(page)).toHaveText('运行了 2 条命令');
     await page.evaluate(() => window.setScope({ loading: false }));
-    await expect(groups(page)).toHaveCount(0);
+    await expect(groupButton(page)).toHaveText('运行了 2 条命令');
     await expect(header(page, 'call-3')).toContainText('状态未知');
   });
 

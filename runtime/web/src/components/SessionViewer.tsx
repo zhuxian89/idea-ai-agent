@@ -1350,7 +1350,7 @@ function SessionViewerInner({
               </div>
             ) : null}
             <ActivityTimeline timeline={timeline} rootId={rootId || ""} sessionKey={sessionKey || ""}
-              rootPath={rootPath || undefined} tailClosed={Boolean(slashCommandResult) || (!loading && !isAwaiting && !isStreaming)}
+              rootPath={rootPath || undefined}
               renderItem={renderTimelineItem} itemSpacing={timelineItemSpacing} />
             {renderSlashCommandResult()}
             {activityHost ? createPortal(activity, activityHost) : activity}

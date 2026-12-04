@@ -7,28 +7,35 @@ const require = createRequire(import.meta.url);
 const { buildSync } = createRequire(require.resolve('vite'))('esbuild');
 const bundle = buildSync({ stdin: { contents: 'export * from "./src/services/activityGrouping";', resolveDir: fileURLToPath(new URL('../', import.meta.url)), loader: 'ts' }, bundle: true, write: false, platform: 'browser', format: 'iife', globalName: 'grouping', define: { 'process.env.NODE_ENV': '"production"' } });
 const sandbox = { console }; vm.runInNewContext(bundle.outputFiles[0].text, sandbox);
-const { groupCompletedActivities, projectActivityTimeline } = sandbox.grouping;
+const { groupCompletedActivities: group, projectActivityTimeline } = sandbox.grouping;
 const entry = (id, patch = {}) => ({ type: 'activity', view: { key: JSON.stringify(['root', 'A', id]), ref: { rootId: 'root', sessionKey: 'A', callId: id }, agent: 'codex', sourceTurnKey: 'turn', operation: 'execute', source: 'agent', state: 'completed', summary: id, requiresInteraction: false, ...patch } });
-const group = (entries, closed = true) => groupCompletedActivities(entries, { closedTurnKeys: new Set(closed ? ['turn'] : []), minGroupSize: 3 });
 const ids = rows => Array.from(rows, row => row.type === 'activity_group' ? Array.from(row.items, i => i.ref.callId) : row.type === 'activity' ? row.view.ref?.callId : row.key);
 const calls = (prefix = '') => [1, 2, 3].map(i => entry(prefix + i));
 
-test('0/1/2 remain single; three completed calls group only after their segment closes', () => {
-  for (let n = 0; n < 3; n++) assert.equal(group(calls().slice(0, n)).filter(r => r.type === 'activity_group').length, 0);
+test('the first completed call starts a group and subsequent calls grow it', () => {
+  assert.deepEqual(ids(group([])), []);
+  assert.deepEqual(ids(group(calls().slice(0, 1))), [['1']]);
+  assert.deepEqual(ids(group(calls().slice(0, 2))), [['1', '2']]);
   assert.deepEqual(ids(group(calls())), [['1', '2', '3']]);
-  assert.deepEqual(ids(group(calls(), false)), ['1', '2', '3']);
-  assert.deepEqual(ids(group([...calls(), { type: 'boundary', key: 'progress' }], false)), [['1', '2', '3'], 'progress']);
+  assert.deepEqual(ids(group([...calls(), { type: 'boundary', key: 'progress' }])), [['1', '2', '3'], 'progress']);
 });
 
-test('an open running tail never prematurely folds completed prefixes; closed runs retain the running member', () => {
+test('an open tail folds completed prefixes while the running member stays its own row', () => {
   const entries = [...calls(), entry('running', { state: 'running' }), ...calls('next')];
-  assert.equal(group(entries, false).length, 7);
-  assert.deepEqual(ids(group([...entries, { type: 'boundary', key: 'text' }], false)), [['1', '2', '3'], 'running', ['next1', 'next2', 'next3'], 'text']);
+  assert.deepEqual(ids(group(entries)), [['1', '2', '3'], 'running', ['next1', 'next2', 'next3']]);
+  assert.deepEqual(ids(group([...entries, { type: 'boundary', key: 'text' }])), [['1', '2', '3'], 'running', ['next1', 'next2', 'next3'], 'text']);
 });
 
-test('all non-success and special kinds split groups without disappearing', () => {
+test('failed ordinary operations fold into groups and stay visible as members', () => {
+  const rows = group([...calls(), entry('failing', { state: 'failed' }), ...calls('next'), entry('failing2', { state: 'failed' })]);
+  assert.deepEqual(ids(rows), [['1', '2', '3', 'failing', 'next1', 'next2', 'next3', 'failing2']]);
+  assert.equal(rows[0].items.filter(item => item.state === 'failed').length, 2);
+  assert.deepEqual(ids(group([entry('failing', { state: 'failed' })])), [['failing']]);
+});
+
+test('all other non-success and special kinds split groups without disappearing', () => {
   for (const patch of [
-    ...['failed', 'declined', 'cancelled', 'interrupted', 'unknown'].map(state => ({ state })),
+    ...['declined', 'cancelled', 'interrupted', 'unknown'].map(state => ({ state })),
     ...['file_change', 'task', 'other'].map(operation => ({ operation })),
     { source: 'user_shell' }, { requiresInteraction: true }, { ref: undefined }, { agent: undefined }, { sourceTurnKey: undefined },
   ]) {
@@ -38,8 +45,8 @@ test('all non-success and special kinds split groups without disappearing', () =
 
 test('root/session/agent/turn changes are boundaries; unknown identity never groups', () => {
   for (const patch of [ { agent: 'claude' }, { sourceTurnKey: 'other-turn' }, { ref: { rootId: 'other', sessionKey: 'A', callId: 'new' } }, { ref: { rootId: 'root', sessionKey: 'B', callId: 'new' } } ]) {
-    const rows = group([...calls(), entry('new', patch)], false);
-    assert.equal(rows[0].type, 'activity_group'); assert.equal(rows[1].type, 'activity');
+    const rows = group([...calls(), entry('new', patch)]);
+    assert.deepEqual(ids(rows), [['1', '2', '3'], ['new']]);
   }
   for (const patch of [{ ref: undefined }, { agent: undefined }, { sourceTurnKey: undefined }]) assert.equal(group(calls().map(e => ({ ...e, view: { ...e.view, ...patch } }))).length, 3);
 });
@@ -48,12 +55,12 @@ test('twenty updates count once with the newest outcome; group identity ignores 
   const a = group(calls())[0];
   const repeats = [...calls(), ...Array.from({ length: 20 }, () => entry('2'))];
   assert.deepEqual(ids(group(repeats)), [['1', '2', '3']]);
-  assert.deepEqual(ids(group([...repeats, entry('2', { state: 'failed' })])), ['1', '2', '3']);
+  assert.deepEqual(ids(group([...repeats, entry('2', { state: 'failed' })])), [['1', '2', '3']]);
   assert.equal(group([...calls().map(e => ({ ...e, view: { ...e.view, summary: '新的文字' } })), entry('4')])[0].key, a.key);
   assert.notEqual(group(calls().map(e => ({ ...e, view: { ...e.view, agent: 'claude' } })))[0].key, a.key);
 });
 
-const context = { rootId: 'root', sessionKey: 'A', rootPath: '/project', locale: 'zh-CN', tailClosed: true };
+const context = { rootId: 'root', sessionKey: 'A', rootPath: '/project', locale: 'zh-CN' };
 const item = (id, patch = {}) => ({ id, type: 'tool', agent: 'codex', sourceTurnKey: 'turn', toolCall: { callId: id, kind: 'execute', status: 'complete', meta: { command: 'cat README.md' }, ...patch } });
 test('timeline adapter keeps every text/special boundary and original indices, with no phase inference', () => {
   for (const type of ['user_text', 'assistant_text', 'thought', 'todo', 'plan', 'compact']) {
@@ -86,6 +93,6 @@ test('1000 compact activities do not inspect large log text; duplicate views ret
   const latest = item('0', { title: 'updated', status: 'failed' });
   const updated = projectActivityTimeline([...timeline, latest], context);
   assert.equal(updated.originals.size, 1000);
-  const first = updated.originals.get(updated.rows[0].view.key);
+  const first = updated.originals.get(updated.rows[0].items[0].key);
   assert.equal(first.index, 0); assert.equal(first.item.toolCall.title, 'updated');
 });

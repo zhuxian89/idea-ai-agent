@@ -14,23 +14,23 @@ function ActivityGroupHeader({ group, scope, expanded, detailsId, onToggle, spac
   const { t, locale } = useI18n();
   const { focusProps } = useActivityDisclosure({ ...scope, callId: "", groupKey: group.key, defaultExpanded: false });
   const commandsOnly = group.items.every(item => item.operation === "execute");
+  const count = new Intl.NumberFormat(locale).format(group.items.length);
+  const summary = t(commandsOnly ? "toolActivity.groupCommands" : "toolActivity.groupOperations", { count });
   return <div {...focusProps} data-activity-reading="true" data-activity-group={group.key} style={{ marginTop: spacing }}>
     <ToolActivityHeader kind={commandsOnly ? "execute" : "other"} expanded={expanded} detailsId={detailsId} onToggle={onToggle}
-      summary={t(commandsOnly ? "toolActivity.groupCommands" : "toolActivity.groupOperations", {
-        count: new Intl.NumberFormat(locale).format(group.items.length),
-      })} />
+      summary={summary} />
   </div>;
 }
 
-export function ActivityTimeline({ timeline, rootId, sessionKey, rootPath, tailClosed, renderItem, itemSpacing }: {
-  timeline: readonly TimelineItem[]; rootId: string; sessionKey: string; rootPath?: string; tailClosed: boolean;
+export function ActivityTimeline({ timeline, rootId, sessionKey, rootPath, renderItem, itemSpacing }: {
+  timeline: readonly TimelineItem[]; rootId: string; sessionKey: string; rootPath?: string;
   renderItem: (item: TimelineItem, index: number, spacing: string) => ReactNode;
   itemSpacing: (previous: TimelineItem | null, current: TimelineItem) => string;
 }) {
   const { locale } = useI18n();
   const id = useId();
-  const projection = useMemo(() => projectActivityTimeline(timeline, { rootId, sessionKey, rootPath, locale, tailClosed }),
-    [timeline, rootId, sessionKey, rootPath, locale, tailClosed]);
+  const projection = useMemo(() => projectActivityTimeline(timeline, { rootId, sessionKey, rootPath, locale }),
+    [timeline, rootId, sessionKey, rootPath, locale]);
   const groups = useMemo(() => projection.rows.filter((row): row is ActivityGroup => row.type === "activity_group"), [projection]);
   const choices = useActivityGroupChoices(groups, { rootId, sessionKey });
   const memberId = (key: string) => `${id}-${encodeURIComponent(key)}`;
