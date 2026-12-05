@@ -67,7 +67,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   };
   const tag = option('--tag');
   const assetsDir = option('--assets-dir');
-  const repo = option('--repo') || process.env.GITHUB_REPOSITORY || 'zhuxian89/idea-ai-agent';
+  const repo = option('--repo') || process.env.GITHUB_REPOSITORY || 'zhuxian89/local-ai-agent';
   const baseUrl = option('--base-url') || `https://github.com/${repo}/releases/download`;
   if (!tag || !assetsDir) {
     console.error('usage: verify-public-release.mjs --tag <tag> --assets-dir <dir> [--repo <owner/repo>] [--base-url <url>]');

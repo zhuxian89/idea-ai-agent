@@ -462,7 +462,7 @@ test("remote panel and browser editing", async t => {
     });
     await page.route("**/api/idea/remote**",route=>route.fulfill({contentType:"application/json",body:JSON.stringify({relay_bound:true,host_bound:true,host_enabled:true,enabled:true,connected:true,node_url:"https://relay.test/n/N/",service:{running:true,version:"0.1.26-standalone.12",platform:"windows-amd64"}})}));
     let latest="0.1.26-standalone.44", checks=0, fail=false;
-    await page.route("https://api.github.com/repos/zhuxian89/idea-ai-agent/releases?per_page=100",route=>{
+    await page.route("https://api.github.com/repos/zhuxian89/local-ai-agent/releases?per_page=100",route=>{
       checks++;
       const name=`local-ai-agent-${latest}-windows-amd64.zip`;
       return route.fulfill({status:fail?403:200,contentType:"application/json",body:JSON.stringify([{tag_name:`standalone-v${latest}`,draft:false,prerelease:true,assets:[{name},{name:`${name}.sha256`}]}])});

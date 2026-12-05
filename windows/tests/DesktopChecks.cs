@@ -109,7 +109,7 @@ internal static class DesktopChecks
         using (var http = new HttpClient(new Releases(first, last))) {
             var result = await ClientUpdates.FindAsync(http, new Version(0, 9, 8));
             check(result == new Version(0, 10, 2), "newest public Windows installer across pages, including trials");
-            check(ClientUpdates.ReleasePage(result).AbsoluteUri == "https://github.com/zhuxian89/idea-ai-agent/releases/tag/windows-client-v0.10.2", "official download page");
+            check(ClientUpdates.ReleasePage(result).AbsoluteUri == "https://github.com/zhuxian89/local-ai-agent/releases/tag/windows-client-v0.10.2", "official download page");
             check(await ClientUpdates.FindAsync(http, result) == null, "installed version is current");
         }
     }

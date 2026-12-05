@@ -28,8 +28,8 @@ enum StandaloneBackendError: LocalizedError {
 
 /// Manages detecting, starting, and installing the macOS standalone backend (`local-ai-agent`).
 final class StandaloneBackendManager {
-    static let installScriptURL = URL(string: "https://raw.githubusercontent.com/zhuxian89/idea-ai-agent/main/scripts/install.sh")!
-    static let terminalInstallCommand = "curl -fsSL https://raw.githubusercontent.com/zhuxian89/idea-ai-agent/main/scripts/install.sh | sh"
+    static let installScriptURL = URL(string: "https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts/install.sh")!
+    static let terminalInstallCommand = "curl -fsSL https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts/install.sh | sh"
     static let defaultExecutableURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Applications/LocalAIAgent/local-ai-agent")
 

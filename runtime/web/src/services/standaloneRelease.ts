@@ -31,7 +31,7 @@ export function selectStandaloneRelease(input: unknown, platform: string): strin
 }
 
 export async function checkStandaloneRelease(platform: string, signal: AbortSignal): Promise<string> {
-  const response = await fetch("https://api.github.com/repos/zhuxian89/idea-ai-agent/releases?per_page=100", {
+  const response = await fetch("https://api.github.com/repos/zhuxian89/local-ai-agent/releases?per_page=100", {
     headers: { Accept: "application/vnd.github+json" }, signal, cache: "no-store",
   });
   if (!response.ok) throw new Error(`GitHub Releases returned HTTP ${response.status}`);
@@ -39,7 +39,7 @@ export async function checkStandaloneRelease(platform: string, signal: AbortSign
 }
 
 export async function checkPublishedStandaloneVersion(signal: AbortSignal): Promise<string> {
-  const response = await fetch("https://raw.githubusercontent.com/zhuxian89/idea-ai-agent/main/scripts/standalone/version.txt", {
+  const response = await fetch("https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts/standalone/version.txt", {
     signal, cache: "no-store",
   });
   if (!response.ok) throw new Error(`Standalone version returned HTTP ${response.status}`);

@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>dev.ideaagent.local</id>
     <name>Local AI Agent</name>
-    <vendor url="https://github.com/zhuxian89/idea-ai-agent">Local AI Agent</vendor>
+    <vendor url="https://github.com/zhuxian89/local-ai-agent">Local AI Agent</vendor>
     <description><![CDATA[
         <p><b>Native Codex CLI and Claude Code in IntelliJ IDEA. Continue the same project from a browser or phone.</b></p>
         <p>
@@ -60,9 +60,9 @@
         </p>
         <p>
             <b>Resources:</b>
-            <a href="https://github.com/zhuxian89/idea-ai-agent">Documentation and source code</a> ·
-            <a href="https://github.com/zhuxian89/idea-ai-agent/issues">Report an issue</a> ·
-            <a href="https://github.com/zhuxian89/idea-ai-agent/blob/main/PRIVACY.md">Privacy policy</a>
+            <a href="https://github.com/zhuxian89/local-ai-agent">Documentation and source code</a> ·
+            <a href="https://github.com/zhuxian89/local-ai-agent/issues">Report an issue</a> ·
+            <a href="https://github.com/zhuxian89/local-ai-agent/blob/main/PRIVACY.md">Privacy policy</a>
         </p>
 
         <hr>
@@ -116,9 +116,9 @@
         </p>
         <p>
             <b>相关链接：</b>
-            <a href="https://github.com/zhuxian89/idea-ai-agent">使用文档与源代码</a> ·
-            <a href="https://github.com/zhuxian89/idea-ai-agent/issues">提交问题</a> ·
-            <a href="https://github.com/zhuxian89/idea-ai-agent/blob/main/PRIVACY.md">隐私政策</a>
+            <a href="https://github.com/zhuxian89/local-ai-agent">使用文档与源代码</a> ·
+            <a href="https://github.com/zhuxian89/local-ai-agent/issues">提交问题</a> ·
+            <a href="https://github.com/zhuxian89/local-ai-agent/blob/main/PRIVACY.md">隐私政策</a>
         </p>
     ]]></description>
     <change-notes><![CDATA[

@@ -50,4 +50,4 @@ Local data remains until it is deleted through the plugin or removed from the In
 
 ## Contact
 
-Questions and privacy reports can be filed through the [project issue tracker](https://github.com/zhuxian89/idea-ai-agent/issues).
+Questions and privacy reports can be filed through the [project issue tracker](https://github.com/zhuxian89/local-ai-agent/issues).

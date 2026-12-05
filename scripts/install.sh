@@ -4,7 +4,7 @@ set -eu
 version=
 prefix=
 defer_start=
-download_base=${LOCAL_AI_AGENT_DOWNLOAD_BASE_URL:-https://github.com/zhuxian89/idea-ai-agent/releases/download}
+download_base=${LOCAL_AI_AGENT_DOWNLOAD_BASE_URL:-https://github.com/zhuxian89/local-ai-agent/releases/download}
 # Downloads and their redirects must stay on HTTPS: the checksum travels with the archive,
 # so a downgrade to plain HTTP would let a tampered archive come with a matching checksum.
 # Only an explicit local override (used by the tests) may relax this.
@@ -46,7 +46,7 @@ case "$(uname -m)" in
 esac
 
 if [ -z "$version" ]; then
-  version=$(curl -fsSL $https_only https://raw.githubusercontent.com/zhuxian89/idea-ai-agent/main/scripts/standalone/version.txt)
+  version=$(curl -fsSL $https_only https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts/standalone/version.txt)
 fi
 case "$version" in
   ''|[!0-9]*|*[!0-9A-Za-z.+-]*) printf 'Invalid standalone version: %s\n' "$version" >&2; exit 1 ;;

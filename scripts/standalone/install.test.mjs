@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const versionURL = "https://raw.githubusercontent.com/zhuxian89/idea-ai-agent/main/scripts/standalone/version.txt";
+const versionURL = "https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts/standalone/version.txt";
 const powershellInstaller = process.env.INSTALL_TEST_ONLINE_SCRIPT || "scripts/standalone/download.ps1";
 
 function run(command, args, env = process.env, cwd = root) {
@@ -233,7 +233,7 @@ test("PowerShell: the same installer reads the latest version again when upgradi
   const entrypoint = await readFile(path.join(root, "scripts/install.ps1"), "utf8");
   const downloader = await readFile(path.join(root, "scripts/standalone/download.ps1"), "utf8");
   f.files.set("/install.ps1", entrypoint.replace(
-    "https://raw.githubusercontent.com/zhuxian89/idea-ai-agent/main/scripts/standalone/download.ps1",
+    "https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts/standalone/download.ps1",
     f.base + "/download.ps1",
   ));
   f.files.set("/download.ps1", downloader.replace(versionURL, f.base + "/version.txt"));

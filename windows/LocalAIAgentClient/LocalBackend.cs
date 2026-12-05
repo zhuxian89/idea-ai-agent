@@ -11,7 +11,7 @@ namespace LocalAIAgentClient
 {
     internal sealed class LocalBackend : IDisposable
     {
-        internal const string Command = "irm https://raw.githubusercontent.com/zhuxian89/idea-ai-agent/main/scripts/install.ps1 | iex";
+        internal const string Command = "irm https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts/install.ps1 | iex";
         private readonly LocalDiscovery discovery = new LocalDiscovery(
             Environment.GetEnvironmentVariable("IDE_AGENT_REMOTE_HOST_DIR") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LocalAIAgent", "remote"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "LocalAIAgent"),

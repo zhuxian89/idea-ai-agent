@@ -49,7 +49,7 @@ export function RemoteBrowserUpdate({ state, version, zh, publicAccess = false }
   const label = (cn: string, en: string) => zh ? cn : en;
   const { latest, checking, error, available, check } = state;
   const update = useStandaloneUpdate(version);
-  const releaseURL = `https://github.com/zhuxian89/idea-ai-agent/releases/tag/standalone-v${latest}`;
+  const releaseURL = `https://github.com/zhuxian89/local-ai-agent/releases/tag/standalone-v${latest}`;
   const upToDate = label("已是最新版本", "Up to date");
   // Up to date is a small mark next to the version (the words stay for screen readers and as the
   // tooltip); a new version is news, so it keeps its own visible line.

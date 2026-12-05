@@ -70,7 +70,7 @@ intellijPlatform {
         }
         vendor {
             name = "Local AI Agent"
-            url = "https://github.com/zhuxian89/idea-ai-agent"
+            url = "https://github.com/zhuxian89/local-ai-agent"
         }
     }
     pluginVerification {

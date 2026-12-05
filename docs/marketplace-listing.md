@@ -12,11 +12,11 @@ This file contains the values to use for the JetBrains Marketplace listing of Lo
 | Vendor | Local AI Agent |
 | Pricing | Free |
 | License | GNU Affero General Public License v3.0 |
-| License URL | https://github.com/zhuxian89/idea-ai-agent/blob/main/LICENSE |
-| Source code | https://github.com/zhuxian89/idea-ai-agent |
-| Documentation | https://github.com/zhuxian89/idea-ai-agent#readme |
-| Issue tracker | https://github.com/zhuxian89/idea-ai-agent/issues |
-| Privacy policy | https://github.com/zhuxian89/idea-ai-agent/blob/main/PRIVACY.md |
+| License URL | https://github.com/zhuxian89/local-ai-agent/blob/main/LICENSE |
+| Source code | https://github.com/zhuxian89/local-ai-agent |
+| Documentation | https://github.com/zhuxian89/local-ai-agent#readme |
+| Issue tracker | https://github.com/zhuxian89/local-ai-agent/issues |
+| Privacy policy | https://github.com/zhuxian89/local-ai-agent/blob/main/PRIVACY.md |
 | Tags | AI, Code Tools, Productivity, Tools Integration |
 | Supported IDE builds | 241 and later (IntelliJ IDEA 2024.1+) |
 | Release channel | Default |

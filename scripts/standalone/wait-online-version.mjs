@@ -42,7 +42,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     const index = args.indexOf(name);
     return index >= 0 ? args[index + 1] : '';
   };
-  const repo = process.env.GITHUB_REPOSITORY || 'zhuxian89/idea-ai-agent';
+  const repo = process.env.GITHUB_REPOSITORY || 'zhuxian89/local-ai-agent';
   const url = option('--url') || `https://raw.githubusercontent.com/${repo}/main/scripts/standalone/version.txt`;
   const streak = Number(option('--streak') || 8);
   const maxAttempts = Number(option('--max-attempts') || 60);

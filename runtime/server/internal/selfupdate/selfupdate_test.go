@@ -43,13 +43,13 @@ func TestVersionRules(t *testing.T) {
 
 func TestTheInstallCommandIsThePublishedOneAndNotAnythingElse(t *testing.T) {
 	t.Setenv(scriptBaseEnv, "")
-	if got := scriptURL("darwin"); got != "https://raw.githubusercontent.com/zhuxian89/idea-ai-agent/main/scripts/install.sh" {
+	if got := scriptURL("darwin"); got != "https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts/install.sh" {
 		t.Errorf("unix: %s", got)
 	}
 	if got := scriptURL("linux"); !strings.HasSuffix(got, "/scripts/install.sh") {
 		t.Errorf("linux: %s", got)
 	}
-	if got := scriptURL("windows"); got != "https://raw.githubusercontent.com/zhuxian89/idea-ai-agent/main/scripts/install.ps1" {
+	if got := scriptURL("windows"); got != "https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts/install.ps1" {
 		t.Errorf("windows: %s", got)
 	}
 	t.Setenv(scriptBaseEnv, "http://127.0.0.1:9999/x/")

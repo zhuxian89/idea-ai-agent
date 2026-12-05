@@ -10,7 +10,7 @@ namespace LocalAIAgentClient
 {
     internal static class ClientUpdates
     {
-        private const string Repository = "zhuxian89/idea-ai-agent";
+        private const string Repository = "zhuxian89/local-ai-agent";
         private const string TagPrefix = "windows-client-v";
         private const int PageSize = 100;
 

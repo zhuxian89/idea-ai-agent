@@ -74,7 +74,7 @@ HTTP 与 WebSocket 使用现有 Relay 转发，云端无需更新。IDEA 与独�
 
 ### 安装
 
-[GitHub Releases](https://github.com/zhuxian89/idea-ai-agent/releases)
+[GitHub Releases](https://github.com/zhuxian89/local-ai-agent/releases)
 
 1. 在 Releases 页面下载最新版本中与你的操作系统和 CPU 对应的 ZIP，不要解压。
 2. 在 IDEA 中打开 **Settings → Plugins → 齿轮 → Install Plugin from Disk**，选择 ZIP 并重启 IDEA。
@@ -278,7 +278,7 @@ HTTP and WebSocket use the existing Relay without a cloud update. IDEA and the s
 
 ### Installation
 
-[GitHub Releases](https://github.com/zhuxian89/idea-ai-agent/releases)
+[GitHub Releases](https://github.com/zhuxian89/local-ai-agent/releases)
 
 1. On the Releases page, download the ZIP for your operating system and CPU from the latest release. Do not extract it.
 2. In IDEA, open **Settings → Plugins → gear icon → Install Plugin from Disk**, select the ZIP, and restart IDEA.

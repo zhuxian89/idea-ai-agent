@@ -7,7 +7,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$DownloadBase = "https://github.com/zhuxian89/idea-ai-agent/releases/download"
+$DownloadBase = "https://github.com/zhuxian89/local-ai-agent/releases/download"
 # The checksum travels with the archive, so a redirect to plain HTTP would let a tampered
 # archive arrive with a matching checksum. Only an explicit local override (used by the
 # tests) may use another base URL or scheme.
@@ -63,7 +63,7 @@ switch ($Architecture) {
 }
 
 if (-not $Version) {
-    $Version = ((Get-HttpsContent -Uri "https://raw.githubusercontent.com/zhuxian89/idea-ai-agent/main/scripts/standalone/version.txt").Content).Trim()
+    $Version = ((Get-HttpsContent -Uri "https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts/standalone/version.txt").Content).Trim()
 }
 if ($Version -cnotmatch '^[0-9][0-9A-Za-z.+-]*$') {
     throw "Invalid standalone version: $Version"

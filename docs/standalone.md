@@ -13,13 +13,13 @@
 macOS / Linux：
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/zhuxian89/idea-ai-agent/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts/install.sh | sh
 ```
 
 Windows（PowerShell）：
 
 ```powershell
-irm https://raw.githubusercontent.com/zhuxian89/idea-ai-agent/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts/install.ps1 | iex
 ```
 
 默认目录为 macOS / Linux 的 `~/.local/share/LocalAIAgent`，Windows 的 `%LOCALAPPDATA%\Programs\LocalAIAgent`。IDEA 通过固定用户配置目录中的安装记录找到程序，不依赖当前项目。
@@ -44,7 +44,7 @@ Windows：
 
 程序启动后台服务并打开浏览器。同一个服务管理所有项目，IDEA 从 A 项目进入时定位到 A；浏览器可以切换其他已添加的项目。退出 IDEA 后，服务继续运行。
 
-独立后台与 IDEA 插件分别发版。进入 [GitHub Releases](https://github.com/zhuxian89/idea-ai-agent/releases) 可下载当前独立后台的各平台安装包。未安装独立版时，插件继续使用原内置后端。安装后，即使远程入口停止、启动失败或认证失败，插件仍可连接本地数据服务；错误和启停操作显示在远程面板内。
+独立后台与 IDEA 插件分别发版。进入 [GitHub Releases](https://github.com/zhuxian89/local-ai-agent/releases) 可下载当前独立后台的各平台安装包。未安装独立版时，插件继续使用原内置后端。安装后，即使远程入口停止、启动失败或认证失败，插件仍可连接本地数据服务；错误和启停操作显示在远程面板内。
 
 远程服务未启动时，面板只提供启动操作和折叠详情，启动成功后才展示远程连接入口。首页保留二维码、打开网页、复制链接与设置；运行方式、后台更新、项目和故障排查都在设置中。
 
@@ -181,7 +181,7 @@ On first startup, it imports previously shared projects from the plugin's unifie
 
 Remote access uses the existing Relay with no cloud update or changes to other clients. IDEA and the standalone backend remove browser pairing and separate project authorization; node URLs directly access shared projects.
 
-The fixed installer URLs above detect the platform, read the latest published version and download its standalone package, verify SHA-256, and install it in a fixed user directory. Reuse the same URL for installation and upgrades. Updates reuse the registered directory and start the service automatically. macOS registers user LaunchAgents and Windows registers tasks for the current user; both start at sign-in and recover after abnormal exits. The standalone backend and the IDEA plugin are released independently. [GitHub Releases](https://github.com/zhuxian89/idea-ai-agent/releases) lists packages for the current standalone version. IDEA starts or reuses the local data service independently of remote access. Remote errors and controls stay in the remote panel. Without a standalone installation, it uses the embedded backend.
+The fixed installer URLs above detect the platform, read the latest published version and download its standalone package, verify SHA-256, and install it in a fixed user directory. Reuse the same URL for installation and upgrades. Updates reuse the registered directory and start the service automatically. macOS registers user LaunchAgents and Windows registers tasks for the current user; both start at sign-in and recover after abnormal exits. The standalone backend and the IDEA plugin are released independently. [GitHub Releases](https://github.com/zhuxian89/local-ai-agent/releases) lists packages for the current standalone version. IDEA starts or reuses the local data service independently of remote access. Remote errors and controls stay in the remote panel. Without a standalone installation, it uses the embedded backend.
 
 The first visit to Remote access offers Built-in or Standalone service. Selecting Standalone checks its installation and running state. If it is missing, click Install and continue: the plugin downloads, verifies and installs it, with progress and errors shown in the panel. Current chats keep running.
 

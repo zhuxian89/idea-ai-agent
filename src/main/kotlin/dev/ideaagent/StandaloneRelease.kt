@@ -41,7 +41,7 @@ internal fun selectStandaloneRelease(json: String, platform: String): String {
 }
 
 internal fun latestStandaloneVersion(
-    endpoint: URI = URI("https://api.github.com/repos/zhuxian89/idea-ai-agent/releases?per_page=100"),
+    endpoint: URI = URI("https://api.github.com/repos/zhuxian89/local-ai-agent/releases?per_page=100"),
     platform: String = standalonePlatform(),
 ): String {
     val request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(20))

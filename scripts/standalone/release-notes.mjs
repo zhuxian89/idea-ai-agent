@@ -15,7 +15,7 @@ const PLATFORM_NAMES = {
   'linux-amd64': 'Linux x64', 'linux-arm64': 'Linux ARM64', 'macos-amd64': 'macOS Intel', 'macos-arm64': 'macOS Apple Silicon',
   'windows-amd64': 'Windows x64', 'windows-arm64': 'Windows ARM64',
 };
-const REPO_RAW = 'https://raw.githubusercontent.com/zhuxian89/idea-ai-agent/main/scripts';
+const REPO_RAW = 'https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts';
 
 export function releaseNotes({ version, targets, changes, formal = false, defaultVersion = '' }) {
   const all = targets.length === Object.keys(TARGETS).length;

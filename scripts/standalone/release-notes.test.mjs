@@ -32,8 +32,8 @@ test("a test build of all platforms is still a pre-release, a formal one carries
   assert.doesNotMatch(test_, /irm https/);
   const formal = releaseNotes({ version: "1.2.3", targets: all, changes, formal: true });
   assert.match(formal, /适用于 macOS、Linux、Windows 的 x64 和 ARM64/);
-  assert.match(formal, /curl -fsSL https:\/\/raw\.githubusercontent\.com\/zhuxian89\/idea-ai-agent\/main\/scripts\/install\.sh \| sh/);
-  assert.match(formal, /irm https:\/\/raw\.githubusercontent\.com\/zhuxian89\/idea-ai-agent\/main\/scripts\/install\.ps1 \| iex/);
+  assert.match(formal, /curl -fsSL https:\/\/raw\.githubusercontent\.com\/zhuxian89\/local-ai-agent\/main\/scripts\/install\.sh \| sh/);
+  assert.match(formal, /irm https:\/\/raw\.githubusercontent\.com\/zhuxian89\/local-ai-agent\/main\/scripts\/install\.ps1 \| iex/);
   assert.match(formal, /重复执行对应系统的安装命令即可升级/);
   assert.match(formal, /## 本版更新\n\n- 修复一个问题。/);
 });

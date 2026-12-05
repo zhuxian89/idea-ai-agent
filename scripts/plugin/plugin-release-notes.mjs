@@ -11,7 +11,7 @@ export function pluginReleaseNotes({
   commitSha = '',
   replaceExisting = false,
   formal = false,
-  repo = 'zhuxian89/idea-ai-agent',
+  repo = 'zhuxian89/local-ai-agent',
 }) {
   const out = [];
   if (!formal) {
@@ -69,7 +69,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
       commitSha: option('--commit'),
       replaceExisting: args.includes('--replace-existing'),
       formal: args.includes('--formal'),
-      repo: process.env.GITHUB_REPOSITORY || 'zhuxian89/idea-ai-agent',
+      repo: process.env.GITHUB_REPOSITORY || 'zhuxian89/local-ai-agent',
     }),
   );
 }

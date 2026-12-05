@@ -26,8 +26,8 @@ enum DebugProbes {
               try { const r = await fetch(url, init); out[name] = r.status + ' ' + (await r.text()).slice(0, 24).replace(/\\s+/g, ' '); }
               catch (e) { out[name] = 'ERROR ' + e; }
             };
-            await attempt('raw', 'https://raw.githubusercontent.com/zhuxian89/idea-ai-agent/main/scripts/standalone/version.txt', {cache: 'no-store'});
-            await attempt('api', 'https://api.github.com/repos/zhuxian89/idea-ai-agent/releases?per_page=1', {headers: {Accept: 'application/vnd.github+json'}, cache: 'no-store'});
+            await attempt('raw', 'https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts/standalone/version.txt', {cache: 'no-store'});
+            await attempt('api', 'https://api.github.com/repos/zhuxian89/local-ai-agent/releases?per_page=1', {headers: {Accept: 'application/vnd.github+json'}, cache: 'no-store'});
             return JSON.stringify(out);
             """
         } else if NavigationPolicy.sameOrigin(webView.url ?? Config.startURL), args.contains("-probeTheme") {

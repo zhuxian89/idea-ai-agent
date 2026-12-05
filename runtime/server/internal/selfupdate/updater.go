@@ -61,7 +61,7 @@ type plan struct {
 
 // The fixed online entry points: the same commands a person pastes into a terminal.
 const (
-	defaultScriptBase = "https://raw.githubusercontent.com/zhuxian89/idea-ai-agent/main/scripts/"
+	defaultScriptBase = "https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts/"
 	scriptBaseEnv     = "LOCAL_AI_AGENT_INSTALL_SCRIPT_BASE_URL" // test override
 )
 

@@ -44,7 +44,7 @@ try {
     . ([scriptblock]::Create($Source.Substring($Start, $End - $Start)))
     $AllowInsecure = $false
     $Name = "local-ai-agent-$Version-windows-amd64.zip"
-    $Url = "https://github.com/zhuxian89/idea-ai-agent/releases/download/standalone-v$Version/$Name"
+    $Url = "https://github.com/zhuxian89/local-ai-agent/releases/download/standalone-v$Version/$Name"
     $Archive = Join-Path $Work $Name
     $Checksum = Join-Path $Work 'checksum'
     Get-HttpsContent -Uri $Url -OutFile $Archive
