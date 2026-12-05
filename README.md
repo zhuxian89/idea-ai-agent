@@ -4,139 +4,159 @@
 
 ## 中文
 
-在 IntelliJ IDEA 中使用本机 Codex CLI、Claude Code 和已配置的 ACP Agent，完成代码分析、修改、命令执行和审批。会话按项目保存，也可以通过浏览器或手机继续同一个项目。
+**把本机 Codex CLI、Claude Code 与 ACP Agent 组织成一个本地 AI 编码工作台：零配置接入、多 Agent 协作审核，并能用浏览器、手机或 IDEA、macOS、Windows 客户端继续同一个项目。**
 
-> **最大限度还原原生 Agent 能力，零配置接入。** 如果 Codex CLI 或 Claude Code 已经能在你的终端中工作，安装插件后即可直接开始对话：无需复制 API Key、重复登录或重新配置模型与 MCP。
+> **零配置、高保真还原原生 Agent。** 只要 Codex CLI 或 Claude Code 已经在你的终端里可用，安装后即可直接开工——不重写模型工具循环，无需复制 API Key、重复登录或重新配置模型与 MCP。
 
-可选的[独立后端](docs/standalone.md)提供所有已添加项目的统一入口，沿用当前优化后的界面。IDEA 从当前项目进入同一个入口，浏览器也可切换其他项目；关闭 IDEA 后仍可通过现有 Relay 访问。独立版通过脚本安装和升级；macOS 单文件 Shell 安装器与 Windows PowerShell 安装器自动配置登录自启及异常退出恢复。通过[固定在线安装入口](docs/standalone.md#在线安装)自动读取最新发布版本，安装和升级使用同一个地址。远程入口独立运行，启停或连接失败不阻断插件本地聊天；未安装时保留插件内置后端。首次打开远程面板选择使用方式；独立服务会自动检测，未安装时点击按钮即可安装。已安装旧版时，插件提供“更新并重启 IDEA”，自动下载校验、升级并续接远程设置。之后可随时修改，重启所有 IDEA 后生效，再进入远程连接界面。
+### 三大核心能力
 
-### 为什么选择 Local AI Agent
+| 核心能力 | 解决什么问题 |
+| --- | --- |
+| **多 Agent 协作模式** | 解决单模型盲点与多模型“和稀泥”：**快速模式（一写一审）**与**开大会（盲评群组讨论）**，通过只读门禁、文件与行号自动核验、结构化分歧与作者逐条拍板，把质量把关落在确定性规则上。 |
+| **全天候远程工作台** | 通过可选[独立后台](docs/standalone.md)与 Relay，关闭 IDEA 后也能用电脑浏览器或手机继续管理所有项目——不只是聊天审批，还能看代码/Diff/文档/原型、编辑文件与跑 Cron 定时任务。 |
+| **IDEA 客户端（深度集成）** | 不必离开熟悉的 JetBrains 工作流：选区/报错一键带入对话、改动自动刷新编辑器、一键打开 IDEA 原生 Diff 窗口、会话与项目一一绑定。 |
 
-#### 尽可能完整地还原原生 Agent
+---
 
-插件不会自行重写模型的工具循环。代码读取与修改、命令执行、推理、上下文压缩、项目指令和子 Agent 仍由本机 CLI 完成：
+### 一、多 Agent 协作模式（快速模式 + 开大会）
+
+单模型容易有盲区；直接让多个模型自由讨论，又很容易后发言的附和先发言的、或者主模型悄悄跳过审核意见。Local AI Agent 的**多 Agent 模式**不追求盲目并行改代码，而是把不同厂家、不同模型拉到同一套可核查的工程流程里，**把最终决定权留在人手里**。
+
+#### 1. 快速模式（一写一审，高频日常）
+
+针对日常开发任务，由一个主模型负责实现，另一个审核模型以**严格只读**权限把关，按项目内文件完成五步闭环：
+
+1. **主模型实现**：按任务说明完成改动与自测，交付实现说明。
+2. **只读审核**：审核模型读取改动清单、源码与项目规范（`AGENTS.md` / Skill），输出带编号、文件与行号的审核意见；**只给意见，不改代码**。
+3. **主模型逐条回应**：对每一条审核意见逐条回应（“认同并已改”或“有疑问并附理由”）。后台机械校验条数，**缺一条即拦截，解析失败按分歧兜底，主模型不能私自忽略或驳回任何意见**。
+4. **作者分歧裁决**：存在未达成一致的条目时，双方观点与依据并排展示，由作者逐条拍板。
+5. **最终修改与测试**：按裁决落地修改并如实汇报测试结果；测试失败不自动死循环返工，支持按需补充意见或附件「再审一轮」。
+
+#### 2. 开大会（多模型群组讨论，方案收敛）
+
+面对复杂需求或架构决策，把 Claude、Codex、Gemini 等不同模型拉进一场会议，从讨论到落地走同一条线：
+
+- **首轮盲评与越界标记**：所有成员并行独立读代码、各自出草案，互不告知草案路径；后台依据工具调用记录检查是否存在越界读取并在卡片标出。
+- **防盲从互评**：多轮互评要求“同意”必须写明核查内容与剩余风险，只说“我同意”不计为有效表态；立场变化可追溯。
+- **出处自动核验**：后台自动检查结论与意见引用的**文件和行号**是否存在，不存在直接标注“查无此处”。
+- **机械合并与人工裁决**：后台按条目自动汇总共识与分歧，不让某一个模型转述写偏；一轮一停，僵持或到达轮次上限后由作者逐条裁决。
+- **一键转入实现**：对齐后由指定主笔生成正式计划文档（经其余成员确认），作者审阅后可在同一页面直接转入**快速模式**执行实现。
+
+#### 3. 协作底座特性
+
+- **项目内文件交接**：每轮草案、审核意见、分歧合并与正式计划均落地在 `.mindfs/runs/<运行ID>/` 下，下游按路径读取、不依赖冗长聊天上下文，任务结束后支持一键清理过程文档。
+- **全局模型模板**：跨项目保存常用的模型组合、思考强度、权限档位与会议设置，选模板即可直接发任务。
+- **随时展开原生会话干预**：任意阶段或成员卡片均可实时查看工具活动并直接复用单聊组件人工插话或接管。
+
+---
+
+### 二、独立后台与全天候远程工作台
+
+既可以在未安装独立后台时直接使用**插件内置多项目统一入口**，也可以安装可选的**[独立后端](docs/standalone.md)**，将本地数据服务与远程入口从 IDEA 生命周期中解耦：
+
+- **关掉 IDEA 也能继续**：独立后台管理本机所有已添加项目，macOS（LaunchAgent）、Windows（计划任务）与 Linux（systemd）支持登录自启与异常退出恢复；桌面浏览器和手机端可随时切换项目。
+- **扫码或链接即用，无需额外装 App**：在 IDEA 远程面板扫码或点击“打开浏览器”，或登录 Relay 首页选择节点进入；桌面与手机端自适应布局，并适配移动端安全区。
+- **独立与内置平滑切换**：远程服务启停或断连不阻断本地聊天；在 IDEA 远程面板内可一键安装独立后台、检测新版本并执行“更新并重启”。
+- **不只是远程聊天**：
+  - 实时查看会话、工具活动与原生审批，处理多 Agent 快速模式与开大会的分歧裁决。
+  - 浏览代码、Markdown、图片、PDF、DOCX、XLSX、PPTX、HTML 交互原型与 Git 差异；在线编辑 UTF-8 文本文件（保存时检测版本冲突）。
+  - 支持项目自定义文件视图插件（首次或变更加载前需确认信任）。
+  - 支持项目级 **Cron 定时任务**：按规则定时触发指定 Agent 和提示词（可配置定期新建会话），随时启停或立即执行。
+
+> **远程访问与隐私说明**：默认远程服务为 [relay.20260310.best](https://relay.20260310.best)（由 `runtime/agents.json` 中的 `relayBaseURL` 配置）。HTTP 与 WebSocket 经现有 Relay 转发，当前 Relay 登录保护节点列表与绑定，节点地址可直接访问已开放项目，Relay 可读取转发的业务内容。电脑身份独立保存在用户应用目录，不随项目或 IDEA 版本目录搬动。详见 [隐私说明](PRIVACY.md) 与 [独立服务文档](docs/standalone.md)。
+
+---
+
+### 三、IDEA 深度绑定与原生零配置
+
+#### 为 IntelliJ IDEA 工作流深度定制
+
+- **代码与报错一键送入**：编辑器右键或 `Ctrl+Alt+A` 将选中代码（无选区时为当前文件含未保存编辑）加入草稿；在 Run/Debug 控制台选中报错可直接右键“交给当前会话分析”或“在新会话中分析”（自动遮盖常见凭证）。
+- **文件与目录联动**：从输入区加入当前文件路径，或从项目文件树、编辑器标签页右键加入绝对路径；回复中的项目文件链接支持行号跳转。
+- **改动即时可见**：Agent 修改文件后自动刷新 IDEA；每轮汇总增删改文件与行数，支持展开补丁、左右分栏对比，有前后快照的记录可直接点击**“在 IDEA 中对比”**打开原生 Diff 窗口。
+- **项目级隔离与侧边栏整合**：每个工具窗口绑定当前 IDEA 项目并按项目持久化历史；在一个侧边栏内完成聊天、审批、Agent/模型/权限切换、多 Agent 模式入口与 CLI 管理，主题自动跟随 IDEA 深浅色。
+
+#### 最大限度还原原生 Agent
+
+插件不会重写模型的工具循环。代码读写、命令执行、推理、上下文压缩、项目指令和原生子 Agent 仍由本机 CLI 完成：
 
 | 原生能力 | 插件中的表现 |
 | --- | --- |
 | 原生会话 | 恢复和延续 CLI 会话，而不是把每条消息当成独立请求 |
 | 模型与推理 | 默认跟随 CLI 配置，也可以按会话选择模型、思考强度和 Fast 模式 |
 | 权限与计划模式 | 保留原生权限请求、只读/普通/最高权限选择以及 Plan Mode |
-| 工具调用 | 实时显示读文件、改代码、执行命令、MCP 和子 Agent 等过程 |
+| 工具调用 | 实时显示读文件、改代码、执行命令、MCP 和原生子 Agent 等过程 |
 | 原生交互 | 支持方案选择、异步提问、MCP 表单、URL 确认和额外权限申请 |
 | 上下文 | 展示 CLI 上报的每轮 Context 占用、上下文压缩事件和已保存的历史快照 |
 | 项目规则 | 继续使用 CLI 自己的项目指令、配置、登录状态和 MCP 配置 |
 
 Codex 通过原生 `app-server` 协议运行，Claude Code 通过原生 `stream-json` 协议运行；其他 Agent 可通过 ACP 接入。早期原生协议修复记录见[兼容性说明](docs/native-agent-compatibility.md)。
 
-#### 零配置接入
+#### 零配置接入与本机运行
 
-已经安装并登录本机 Agent CLI 时：
+- 自动检测本机 Codex、Claude Code 和其他已配置 Agent，自动复用登录状态、默认模型、项目规则与 MCP 配置。
+- 自动继承终端 `PATH`；从 macOS Dock 或 Finder 启动 IDEA 时也能识别常见 CLI 安装目录。
+- 尚未安装 CLI 时，可在插件的 Agent 配置页执行安装或更新；插件本身不提供模型账户或额度。
+- 内置后端仅监听本机随机 `127.0.0.1` 端口并使用临时令牌保护，会话与插件设置保存在本机。
 
-- 自动检测 Codex、Claude Code 和其他已安装的 Agent。
-- 自动复用 CLI 的登录状态、默认模型、推理配置、项目配置和 MCP。
-- 自动继承终端中的 `PATH`；从 Dock 或 Finder 启动 IDEA 时也能识别常见 CLI 安装目录。
-- 不要求在插件中再次填写 API Key。
-
-尚未安装 CLI 时，可以在插件的 Agent 配置页执行安装或更新，再按对应 CLI 的方式完成登录。插件不提供模型账户或模型额度。
-
-#### 为 IDEA 工作流设计
-
-- 通过编辑器右键或 `Ctrl+Alt+A` 把选中代码加入当前对话；没有选区时加入当前文件内容。
-- 从输入区加入当前文件路径，或从项目文件树、文件标签页把指定文件加入对话。
-- Agent 修改文件后自动刷新 IDEA；回复中的项目文件链接可直接打开。
-- 每个工具窗口绑定当前 IDEA 项目，会话历史按项目保存。
-- 用会话标签切换多个任务，从历史页搜索、置顶、重命名、导入和继续会话。
-- 查看每轮文件差异，有快照的记录可打开 IDEA 原生对比窗口。
-- 在同一个侧边栏中完成聊天、原生审批、Agent/模型切换、权限选择和 Agent 管理。
-- 跟随 IDEA 深色/浅色主题，支持简体中文和英文界面。
-
-#### 本机运行
-
-插件自动启动随项目生命周期运行的本地服务，只监听随机的 `127.0.0.1` 端口，并使用临时令牌保护连接。会话和插件设置保存在本机。Agent CLI 是否向模型服务发送数据，取决于该 CLI 自己的配置和服务提供商。
-
-#### 可选远程访问
-
-默认远程服务为 [relay.20260310.best](https://relay.20260310.best)，由 `runtime/agents.json` 的 `relayBaseURL` 配置并随插件打包。
-
-未安装独立后端时，插件从 0.1.26 起支持多项目统一入口。点击插件右上角“远程访问”，首次确认使用内置服务，再点“开启远程访问”，首次登录并连接访问服务。同一系统用户的多个 IDEA 项目共用一次绑定，每个项目分别选择是否开放。登录 Relay 后可切换已开放项目；各项目继续使用自己的原有后台服务与会话，消息和执行进度实时同步。以下生命周期说明适用于插件内置后端。
-
-- 手机扫描二维码、电脑点击“打开浏览器”，或登录 Relay 首页点击节点进入。链接和二维码只携带项目、会话位置，不再包含配对密钥。
-- 开启过远程访问的项目，随 IDEA 打开自动加入统一入口，无需再打开插件面板。关闭 A 仅使 A 离线，B/C 保持可用；所有参与的项目服务退出后，统一入口自动结束。电脑需要联网，访问的项目需要在 IDEA 中打开。
-- 主面板直接展示二维码和访问链接，并携带当前会话位置。“管理”统一控制已开放的项目；暂停一个项目只断开该项目，关闭电脑远程访问则断开所有远程连接，本地任务继续运行。
-- 远程端可以查看会话、审批和发送消息，浏览代码、Markdown、图片、PDF、DOCX、XLSX、PPTX 和 Git 差异，并编辑支持的 UTF-8 文本文件，保存时检测版本冲突。文件视图读取磁盘内容；IDEA 尚未保存的编辑不会同步。切换项目保留同一标签页的文字草稿，未保存文件编辑会先提示。
-- 连接失败时页面显示具体错误，可手动重试。
-- 在远程项目根目录的更多菜单中打开“定时任务”，设置 Cron 规则、Agent 和提示词，可编辑、启停、删除或立即执行，也可配置定期新建会话。定时执行需要对应项目在 IDEA 中保持打开。
-- 浏览器文件视图支持按文件匹配项目自定义视图插件，加载新的或已变更的插件前需要确认信任。
-- 电脑身份保存在 Windows `%APPDATA%\LocalAIAgent\remote\` 或 macOS `~/Library/Application Support/LocalAIAgent/remote/`，独立于项目和 IDEA 版本目录。项目历史数据不搬动。
-- 旧项目通过同一个“开启远程访问”流程接入统一入口，其他项目点击“加入远程访问”复用已有绑定。准备完成前保留旧入口，不自动扩大旧项目访问权限；旧云端节点不自动删除。关闭面板后，未完成的连接仍可继续。
-
-HTTP 与 WebSocket 使用现有 Relay 转发，云端无需更新。IDEA 与独立版不再要求浏览器配对或项目二次授权；当前 Relay 的登录保护节点列表和绑定，节点地址可以直接访问已开放项目。Relay 可读取转发的业务内容。浏览器保留文件和会话缓存，详见 [隐私说明](PRIVACY.md)。
+---
 
 ### 安装
 
-[GitHub Releases](https://github.com/zhuxian89/local-ai-agent/releases)
+#### 1. 安装 IDEA 插件
 
-1. 在 Releases 页面下载最新版本中与你的操作系统和 CPU 对应的 ZIP，不要解压。
-2. 在 IDEA 中打开 **Settings → Plugins → 齿轮 → Install Plugin from Disk**，选择 ZIP 并重启 IDEA。
-3. 打开项目，点击右侧 **AI Agent** 工具窗口。插件会自动检测已有 CLI 和配置。
+前往 [GitHub Releases](https://github.com/zhuxian89/local-ai-agent/releases) 下载对应系统与 CPU 的插件 ZIP（不要解压）：
 
-最低支持 IntelliJ IDEA 2024.1，不设置最高版本限制。需要使用 IDEA 自带且包含 JCEF 的运行环境；macOS 包要求 macOS 12 或更新版本。业务项目可以继续使用 JDK 8，不需要为插件安装额外 JDK、Go、Gradle 或 Node.js。
+1. 在 IDEA 中打开 **Settings → Plugins → 齿轮 → Install Plugin from Disk**，选择 ZIP 并重启 IDEA。
+2. 打开项目，点击右侧 **AI Agent** 工具窗口，插件会自动检测本机已有 CLI 与配置。
 
-### 使用
+最低支持 **IntelliJ IDEA 2024.1**（不设最高版本限制），需使用 IDEA 自带含 JCEF 的运行环境；macOS 要求 macOS 12 及以上。业务项目可继续使用 JDK 8，无需为插件额外安装 JDK、Go、Gradle 或 Node.js。
 
-#### 开始对话与选择执行方式
+#### 2. 安装独立后台（可选，推荐用于全天候远程访问）
 
-1. 点击工具窗口顶部的新建会话按钮，在输入区选择 Agent。
-2. 按需选择模型、思考强度、Fast 模式和执行权限。新会话的模型、思考强度和 Fast 默认跟随 CLI 配置，权限以输入区显示的选择为准。
-3. 输入任务，按 `Enter` 发送；`Shift+Enter` 换行。中文输入法选词确认不会触发发送。
+在 IDEA 插件右上角打开 **远程访问**，选择独立服务后可直接点击 **安装并继续** 自动完成下载、校验与安装；也可以通过固定在线入口在终端安装或升级（自动读取最新正式版）：
 
-输入 `/plan` 可开启原生计划模式；输入区的 Plan 标记可关闭该模式。审批、方案选择、多问题表单和追问会直接显示在对话中，可选择选项、填写补充文字并提交。模型和交互选项取决于当前 Agent 提供的能力。
+macOS / Linux：
 
-输入区的模式按钮还可切换到**命令模式**，选择本机 Shell 直接执行命令，输出保存为命令会话；**插件模式**用于让 Agent 生成项目文件视图插件，在远程浏览器的文件视图中使用。
+```sh
+curl -fsSL https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts/install.sh | sh
+```
 
-#### 加入代码、文件和附件
+Windows（PowerShell）：
 
-- **编辑器内容**：右键“发送到 AI Agent”或按 `Ctrl+Alt+A`，将完整选区加入草稿；没有选区时加入当前文件内容，包含尚未保存的编辑。
-- **文件路径**：点击“加入当前文件”，或在项目树、文件标签页右键“加入 AI Agent 对话”，将文件绝对路径加入草稿，供 Agent 读取磁盘内容。
-- **控制台报错**：在 Run/Debug 控制台选中文字，右键选择“交给当前会话分析”或“在新会话中分析”。内容先进入草稿，不自动发送或打断执行；长选区保留首尾并标记省略，常见凭证会遮盖。发送前检查所选内容。
-- **图片与附件**：点击输入区的附件按钮选择一个或多个文件，也可粘贴剪贴板图片或文件；发送前可预览图片、移除附件，上传时可查看进度和取消。
-- **文件补全**：输入 `@` 搜索项目文件并插入文件引用。
-- **技能与命令**：输入 `/` 搜索技能和当前 Agent 可用的斜杠命令。Codex 还提供 `/status` 状态查看与 `/login` 登录入口。
-- **常用提示词**：输入 `#` 搜索、插入或管理已保存的提示词；对话中的用户消息也可以保存为提示词。
+```powershell
+irm https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts/install.ps1 | iex
+```
 
-#### 管理与继续会话
+完整说明（离线安装包、自启机制、升级与切换方式）见 [独立服务文档](docs/standalone.md)。
 
-- **会话标签**：从历史页打开或首次发送的会话会加入顶部标签，可快速切换并查看运行指示。关闭标签保留会话历史和后台任务，可从历史页重新打开；标签工作集保留到当前工具窗口关闭。
-- **历史管理**：按项目搜索历史会话、置顶、重命名、删除，恢复原生线程、回复元数据和 Context 快照。
-- **外部会话**：历史页的导入入口可按 Agent 查找并选择本项目已有的 CLI 会话，支持批量导入、隐藏已导入记录和后续同步。
-- **会话分支**：在 Agent 回复下点击“从此消息 fork”，以该位置为起点创建并继续新会话。
-- **消息导航**：输入区上方的“消息 N”打开当前会话的用户消息摘要，可跳转到对应消息。
-- **草稿保留**：在会话间切换或打开历史、设置时保留各自的文字与附件草稿，保留期为当前工具窗口生命周期。
-- **消息队列**：Agent 执行期间可以继续提交消息，排队内容显示在输入区上方，可编辑、删除或立即发送；停止按钮和 `Esc` 可取消当前轮次。
+---
 
-#### 查看执行过程与代码变化
+### 日常使用指南
 
-- 两行活动区显示当前工具、命令、文件或计划步骤，并分别显示本轮耗时和距上次更新的时间；状态表情随活动变化，遵循系统“减少动态效果”设置。
-- 展开工具活动可查看输入、输出和执行结果；对话还显示 Agent 上报的计划、待办、上下文压缩和子 Agent 活动。
-- 每轮回复展示实际 Agent、模型、耗时及 CLI 提供的 Context 信息；历史记录保留已保存的数据。
-- “本轮修改”汇总文件增删、重命名及行数统计，支持展开补丁、切换左右分栏；有前后快照的文件可点击“在 IDEA 中对比”。
-- 关联文件可打开 IDEA 文件或查看当前 Git 差异；回复中的项目文件链接支持行号定位。
-- 回复支持 Markdown、代码高亮与复制、表格、数学公式和 Mermaid 图。
-- 断网和连接中断会显示状态提示，恢复入口可重新连接或重试。
+#### 开始对话与执行模式
 
-#### 管理 Agent 与模型
+1. 点击工具窗口顶部的新建会话按钮，在输入区选择 Agent、模型、思考强度、Fast 模式和执行权限。
+2. 输入任务，`Enter` 发送，`Shift+Enter` 换行（中文输入法选词确认不会误发送）。
+3. 输入 `/plan` 开启原生计划模式；通过输入区模式按钮还可切换到**命令模式**（在本机 Shell 中直接执行命令并留存为命令会话）或**插件模式**（让 Agent 生成远程文件视图插件）。
+4. 通过顶部「**多Agent模式**」入口进入快速模式或开大会。
 
-设置页展示本机 Agent 的检测状态和版本，提供安装、重新检测、更新检查及可用更新的执行入口。Agent/模型选择器支持重启 Agent 和主动刷新模型列表，无需重启 IDEA。
+#### 加入代码、文件与快捷触发
 
-点击 Agent 卡片上的“测试连接”，可读取模型列表、选择模型和测试消息，查看响应、耗时与成功或失败状态，并停止或重试。测试使用独立临时会话，不进入项目聊天历史。
+- **编辑器 / 控制台**：右键或 `Ctrl+Alt+A` 发送选区或当前文件；Run/Debug 控制台右键直接分析报错。
+- **图片与附件**：点击附件按钮或直接粘贴剪贴板图片/文件，支持预览与上传取消。
+- **快捷补全**：`@` 搜索并插入项目文件引用；`/` 搜索技能与斜杠命令（Codex 支持 `/status`、`/login`）；`#` 搜索、插入或管理常用提示词。
 
-外观可跟随 IDEA，也可手动选择深色或浅色；界面语言可切换为简体中文或英文。
+#### 会话管理与执行检视
+
+- **多会话工作集**：顶部会话标签带运行指示，关闭标签不中断后台任务；历史页支持搜索、置顶、重命名、删除、批量导入本项目外部 CLI 会话，以及在任意回复下点击 **“从此消息 fork”** 创建分支会话。
+- **草稿与消息队列**：切换会话或页面时自动保留文字与附件草稿；Agent 运行期间可继续提交排队消息，随时编辑、插队发送或 `Esc` 停止当前回合。
+- **活动区与渲染**：两行活动区实时显示当前工具、步骤与耗时；回复支持 Markdown、代码高亮与复制、表格、数学公式、Mermaid 图及本轮文件差异补丁。
+- **Agent 管理与测试连接**：设置页支持安装、检测、检查更新、重启 Agent、刷新模型列表，以及在不污染聊天历史的临时会话中直接“测试连接”。
 
 #### 语音输入
 
-点击输入区麦克风开始录音，浮层显示当前供应商、音量波形和时长。点击“停止并转为文字”后，识别结果插入草稿原光标位置，不自动发送。`Esc`、取消、切换会话或离开聊天页会取消本次录音。
-
-在**设置 → 语音输入 → 配置与测试**中配置供应商，也可从录音浮层齿轮或工具窗口更多菜单进入。配置页可用当前表单录音测试，结果仅显示在窗口内；点击保存后生效。
+点击输入区麦克风即可录音转文字并插入草稿光标位置（不自动发送），`Esc` 或切换会话取消本次录音。在 **设置 → 语音输入 → 配置与测试** 中配置供应商，凭据保存在 IDEA 密码保险箱，录音仅在内存中暂存并直接发送至所选服务：
 
 | 供应商 | 配置 | 单次录音上限 |
 | --- | --- | --- |
@@ -144,16 +164,14 @@ HTTP 与 WebSocket 使用现有 Relay 转发，云端无需更新。IDEA 与独�
 | 硅基流动 | API Key；自动填写服务地址和 `FunAudioLLM/SenseVoiceSmall` 模型 | 120 秒 |
 | 自定义服务 | 兼容 `/audio/transcriptions` 的地址、模型和 API Key | 120 秒 |
 
-首次录音需要允许 IDEA 使用系统麦克风。各供应商凭据分别保存在 IDEA 密码保险箱；录音保存在内存中，停止后直接发给所选语音服务。配置页提供开户、密钥、计费和限流说明链接。
+---
 
 ### 支持范围
 
-- 原生重点支持 Codex CLI 和 Claude Code。
-- 支持已配置的 ACP Agent；实际能力取决于各 Agent 暴露的协议功能。
-- 插件最低平台 build 为 `241`，不设置 `until-build`，因此 IDEA 2024.1 及更高版本均可安装。
-- IDEA 社区版和旗舰版 2024.1、2024.2、2024.3 已通过 JetBrains Plugin Verifier。这些是回归检查目标，不是最高可安装版本。
-- 支持 Windows x64/ARM64，以及 macOS Apple Silicon/Intel。
-- GitHub Release 提供体积更小的单平台安装包；Marketplace 使用一个包含四种运行程序的通用 ZIP，插件会自动选择当前系统和 CPU 对应的程序。
+- 原生重点支持 **Codex CLI** 和 **Claude Code**，同时支持已配置的 **ACP Agent**（实际能力取决于各 Agent 暴露的协议功能）。
+- 插件最低平台 build 为 `241`，无 `until-build` 上限，IntelliJ IDEA 2024.1 及更高版本均可安装；社区版与旗舰版 2024.1 / 2024.2 / 2024.3 已通过 JetBrains Plugin Verifier。
+- 插件支持 Windows x64/ARM64 与 macOS Apple Silicon/Intel；独立后台额外支持 Linux x64/ARM64。
+- GitHub Releases 提供单平台包，Marketplace 使用包含四平台运行程序的通用 ZIP。
 
 ### 开发与验证
 
@@ -208,139 +226,158 @@ node scripts/package-plugin.mjs release
 
 ## English
 
-Use locally installed Codex CLI, Claude Code, and configured ACP Agents inside IntelliJ IDEA to analyze code, edit files, run commands, and handle approvals. Conversations are saved per project, and you can continue the same project from a browser or phone.
+**Turn your local Codex CLI, Claude Code, and ACP Agents into one local AI coding workbench: zero-config access, multi-Agent review, and the same projects from a browser, a phone, or IDEA, macOS, and Windows clients.**
 
-The optional [standalone backend](docs/standalone.md) provides one entry for all registered projects using the current interface. IDEA opens the same entry with the current project selected, and the browser can switch projects. Access through the existing Relay continues after IDEA closes. The standalone backend is installed and updated through scripts. The macOS Shell and Windows PowerShell installers configure startup at sign-in and recovery after abnormal exits. The Windows .10 test release has a [public online installer](docs/standalone.md#在线安装). Remote access runs separately, so its shutdown or connection failure does not block local chats. Without it, the plugin uses its embedded backend. Choose a mode on the first visit to Remote access. Standalone service is detected automatically and can be installed with one button. Use Change in the same panel later; restart all IDEA instances to apply it and continue to remote connection setup.
+> **Maximum native Agent fidelity with zero-configuration setup.** If Codex CLI or Claude Code already works in your terminal, install and start working right away—no reimplemented tool loops, no API keys to duplicate, and no second login or MCP setup.
 
-> **Maximum native Agent fidelity with zero-configuration setup.** If Codex CLI or Claude Code already works in your terminal, install the plugin and start chatting. There is no API key to copy, no second login, and no model or MCP configuration to recreate.
+### Three Core Pillars
 
-### Why Local AI Agent
+| Pillar | What it solves |
+| --- | --- |
+| **Multi-Agent Collaboration** | Beat single-model blind spots and AI sycophancy: **Quick Mode (Write + Read-Only Review)** and **Group Meeting (Blind Proposal & Peer Review)** enforce read-only guardrails, automated file/line citation checks, structured disagreement tracking, and human-in-the-loop decisions. |
+| **Always-On Remote Workspace** | Pair with the optional [standalone backend](docs/standalone.md) and Relay to manage all projects from desktop browsers or phones even after IDEA closes—including approvals, file/diff/doc/HTML prototype browsing, file editing, view plugins, and Cron scheduled tasks. |
+| **IDEA Client (Deep Integration)** | Stay inside your JetBrains workflow: send editor selections and console errors in one click, auto-refresh edited files, open IDEA's native diff window, and keep sessions bound per project. |
 
-#### Faithful native Agent behavior
+---
 
-The plugin does not reimplement the model's tool loop. Reading and editing code, running commands, reasoning, compacting context, applying project instructions, and starting subagents remain the responsibility of the local CLI.
+### 1. Multi-Agent Collaboration (Quick Mode + Group Meeting)
+
+A single model has blind spots, while unstructured multi-model chats quickly devolve into models agreeing with each other or quietly skipping review feedback. Local AI Agent's **Multi-Agent Mode** brings heterogeneous models into a verifiable, file-backed workflow where **the developer stays the final decision-maker**.
+
+#### Quick Mode (Write + Read-Only Review)
+
+For everyday engineering tasks, one primary model implements while a second reviewer inspects under **strict read-only** rules across five file-backed stages:
+
+1. **Primary Implementation**: Implements the task, runs self-checks, and delivers an implementation note.
+2. **Read-Only Review**: Inspects the diff list, source files, and project rules (`AGENTS.md` / skills) to emit numbered review items with file and line references—**advice only, no code edits**.
+3. **Item-by-Item Response**: The primary model must respond to every review item (“agreed and fixed” or “disagreed with rationale”). The backend mechanically checks item coverage—**missing items block progression, unparseable outputs fall back to disagreements, and the primary model cannot silently drop or override any feedback**.
+4. **Human Ruling**: Remaining disagreements are presented side-by-side for you to rule on item by item.
+5. **Final Edits & Verification**: Applies your rulings and reports test outcomes honestly (failed tests never trigger blind infinite retry loops); supports starting another review round with extra comments or attachments.
+
+#### Group Meeting (Multi-Model Discussion to Plan)
+
+For architecture choices and complex requirements, bring Claude, Codex, Gemini, and other models into one structured meeting that flows directly into implementation:
+
+- **Blind First Round & Leak Detection**: Members read the codebase and draft proposals in parallel without knowing each other's draft paths; the backend checks tool events and flags any cross-draft reads on the card.
+- **Anti-Sycophancy Peer Review**: “Agree” votes must explain what was verified and what risks remain—bare agreement does not count, and stance changes are tracked across versions.
+- **Automated Citation Verification**: File and line references in arguments and reviews are checked against the workspace automatically; invalid citations are flagged explicitly.
+- **Mechanical Consensus Merging & Human Ruling**: The backend merges agreements and disagreements by item rather than letting one model rewrite others' points; pauses after every round and hands unresolved or deadlocked items to you for item-by-item ruling.
+- **One-Click Handoff to Implementation**: Once aligned, the designated author produces a formal plan confirmed by all members, which you can hand straight into **Quick Mode** on the same page.
+
+#### Shared Collaboration Foundation
+
+- **File-Backed Handoffs**: Drafts, reviews, merged disagreements, and final plans live under `.mindfs/runs/<run-id>/` so downstream models read paths directly instead of bloated chat transcripts, with one-click cleanup when finished.
+- **Global Templates**: Save reusable model lineups, reasoning levels, permissions, and meeting settings across all projects.
+- **Live Native Session Intervention**: Expand any stage or member card to inspect live tool activity or step into the native conversation directly.
+
+---
+
+### 2. Standalone Backend & Remote Workspace
+
+Use either the **built-in multi-project remote entry** inside the plugin, or install the optional **[standalone backend](docs/standalone.md)** to decouple local services and remote access from IDEA's lifecycle:
+
+- **Keep Working After IDEA Closes**: One standalone service manages all registered projects, with automatic sign-in startup and crash recovery on macOS (LaunchAgent), Windows (Scheduled Task), and Linux (systemd).
+- **QR Code & Link Access—No Native App Required**: Scan the QR code, click **Open browser**, or pick your node on Relay's home page; responsive UI for desktop browsers and phones.
+- **Seamless Setup & Updates**: Remote failures never block local chats. Install the standalone service, check for new releases, and run **Update and restart** directly from IDEA's Remote access settings.
+- **Full Remote Workspace**:
+  - View sessions, live tool activity, native approvals, and Multi-Agent disagreement rulings.
+  - Browse code, Markdown, images, PDF, DOCX, XLSX, PPTX, interactive HTML prototypes, and Git diffs; edit UTF-8 text files with revision-conflict detection.
+  - Render files with project-defined custom view plugins (with explicit trust confirmation on new or changed plugins).
+  - Configure project-level **Cron scheduled tasks** to run an Agent with a prompt on a schedule (with optional fresh sessions per run).
+
+> **Remote Access & Privacy**: The default Relay is [relay.20260310.best](https://relay.20260310.best) (configured via `relayBaseURL` in `runtime/agents.json`). HTTP and WebSocket traffic forwards through Relay; Relay login protects node listing and binding, while node URLs directly access shared projects and Relay can read forwarded content. Computer identity is stored independently of project and IDE directories. See the [Privacy Notice](PRIVACY.md) and [standalone backend guide](docs/standalone.md).
+
+---
+
+### 3. Deep IntelliJ IDEA Binding & Native Fidelity
+
+#### Built for the IntelliJ IDEA Workflow
+
+- **One-Click Code & Console Context**: Send editor selections (or the full unsaved file) with right-click or `Ctrl+Alt+A`; select Run/Debug console errors and choose **Analyze in Current/New Agent Session** (with common credential redaction).
+- **Direct File Navigation**: Add file paths from the composer, project tree, or editor tabs; jump straight to file and line numbers from reply links.
+- **Instant Diffs & Refresh**: Automatically refreshes IDEA after Agent edits; inspect per-turn file stats, inline or side-by-side patches, and open **IDEA's native diff window** for saved snapshots.
+- **Per-Project Sidebar**: Every tool window binds to its IDEA project with persistent history, unified chat/approval/model/permission/CLI controls, and automatic light/dark theme sync.
+
+#### Faithful Native Agent Behavior
+
+The plugin never reimplements the model's tool loop. Reading and editing files, running commands, reasoning, compacting context, project rules, and native subagents remain handled by the local CLI:
 
 | Native capability | Behavior in the plugin |
 | --- | --- |
 | Native sessions | Resumes CLI sessions instead of treating every message as an isolated request |
 | Models and reasoning | Follows CLI defaults or lets each session select a model, reasoning effort, and Fast mode |
 | Permissions and planning | Preserves native permission requests, access levels, and Plan Mode |
-| Tool calls | Streams file reads, code changes, commands, MCP calls, and subagent activity |
+| Tool calls | Streams file reads, code changes, commands, MCP calls, and native subagent activity |
 | Native interactions | Supports choices, asynchronous questions, MCP forms, URL confirmation, and additional permission requests |
 | Context | Shows context usage reported by the CLI, compaction events, and saved historical snapshots |
 | Project rules | Uses the CLI's existing project instructions, configuration, authentication, and MCP setup |
 
-Codex runs through its native `app-server` protocol, while Claude Code uses native `stream-json`. Other Agents can connect through ACP. See the [compatibility notes](docs/native-agent-compatibility.md) for earlier native protocol fixes.
+Codex runs through its native `app-server` protocol, Claude Code runs through native `stream-json`, and other Agents connect via ACP. See [compatibility notes](docs/native-agent-compatibility.md).
 
-#### Zero-configuration setup
+#### Zero-Configuration & Local Runtime
 
-When a supported Agent CLI is already installed and authenticated, the plugin:
+- Automatically detects installed Codex, Claude Code, and configured ACP Agents, reusing CLI auth, models, instructions, and MCP servers.
+- Inherits terminal `PATH`, including common CLI paths when IDEA launches from the macOS Dock or Finder.
+- Install or update missing CLIs from the Agent settings page (the plugin does not sell accounts or credits).
+- The bundled backend listens only on a random `127.0.0.1` port protected by an ephemeral token; conversations and settings remain local.
 
-- Detects Codex, Claude Code, and other installed Agents automatically.
-- Reuses CLI authentication, default models, reasoning settings, project configuration, and MCP servers.
-- Inherits the terminal `PATH`, including common CLI locations when IDEA starts from the macOS Dock or Finder.
-- Does not ask you to enter the same API key again.
-
-If a CLI is missing, use the Agent configuration page to run its installation or update command, then authenticate using that CLI's normal flow. The plugin does not provide model accounts or usage credits.
-
-#### Built for the IDEA workflow
-
-- Add selected code with the editor context menu or `Ctrl+Alt+A`; when there is no selection, add the current file contents.
-- Add the current file path from the composer, or add a specific file from the project tree or editor tab.
-- Refresh IDEA after Agent file changes and open project file links directly from replies.
-- Keep each tool window and its conversation history bound to the current IDEA project.
-- Switch tasks with session tabs; search, pin, rename, import, and resume conversations from History.
-- Review per-turn file changes and open IDEA's diff window for records with saved snapshots.
-- Chat, handle native approvals, select Agents and models, control permissions, and manage CLIs in one sidebar.
-- Follow IDEA light and dark themes, with English and Simplified Chinese interfaces.
-
-#### Local runtime
-
-The plugin starts a bundled service for the lifetime of the project. It listens only on a random `127.0.0.1` port and protects the connection with an ephemeral token. Conversations and plugin settings stay on the local machine. Any data sent to a model service is controlled by the Agent CLI and its configured provider.
-
-#### Optional remote access
-
-The default remote service is [relay.20260310.best](https://relay.20260310.best), configured by `relayBaseURL` in the bundled `runtime/agents.json`.
-
-Without a standalone backend, projects can share one remote entry starting with 0.1.26. Choose **Remote access**, confirm **Built-in service** on first use, then **Enable remote access** in the plugin toolbar. Sign in and connect the access service once. IDEA projects for the same OS user share the node and are enabled individually. A browser signed in to Relay can switch between shared projects; each project retains its original backend, sessions and live progress. The lifecycle details below describe the embedded backend.
-
-- Scan the QR code, choose **Open browser**, or select the node on Relay's home page. Relay's node list uses its existing login. Links and QR codes carry project and session locations without pairing secrets.
-- Shared projects join the entry when opened in IDEA, without opening the plugin panel. Closing A only makes A unavailable; B/C continue working. The entry exits after all participating project services leave. Keep this computer online and the target project open in IDEA.
-- The main panel shows the QR code and access link with the current conversation location. **Manage** controls shared projects: pause one project or disable the whole computer. Local tasks continue.
-- Remote users can view sessions, handle approvals, send messages, browse code, Markdown, images, PDF, DOCX, XLSX, PPTX, and Git diffs, and edit supported UTF-8 text files with revision-conflict detection on save. File views read from disk; unsaved IDEA editor buffers are not synchronized. Text drafts survive project switches in the same browser tab; unsaved file edits require a decision before switching.
-- Connection failures display the error and allow a manual retry.
-- Open **Scheduled tasks** from the remote project's root-directory menu to configure Cron rules, an Agent, and a prompt. Edit, enable, disable, delete, or run tasks immediately, with an optional schedule for starting new sessions. Scheduled execution requires the project to remain open in IDEA.
-- Browser file views support project-defined view plugins matched to files. Loading new or changed plugins requires a trust confirmation.
-- Computer identity lives in `%APPDATA%\LocalAIAgent\remote\` on Windows or `~/Library/Application Support/LocalAIAgent/remote/` on macOS, independently of project and IDE version directories. Existing project history stays in place.
-- Older projects use the same **Enable remote access** flow. Other projects choose **Share this project** to reuse the computer connection. Preparation failures retain the old entry without expanding its permissions. Closing the panel keeps a pending connection resumable. Old cloud nodes are not automatically deleted.
-
-HTTP and WebSocket use the existing Relay without a cloud update. IDEA and the standalone backend no longer require browser pairing or separate project authorization. The current Relay login protects its node list and binding flow; a node URL directly accesses shared projects. Relay can read forwarded business content. Browsers retain file/session caches; see the [Privacy Notice](PRIVACY.md).
+---
 
 ### Installation
 
-[GitHub Releases](https://github.com/zhuxian89/local-ai-agent/releases)
+#### 1. Install the IntelliJ IDEA Plugin
 
-1. On the Releases page, download the ZIP for your operating system and CPU from the latest release. Do not extract it.
-2. In IDEA, open **Settings → Plugins → gear icon → Install Plugin from Disk**, select the ZIP, and restart IDEA.
-3. Open a project and select the **AI Agent** tool window on the right. The plugin detects existing CLIs and configuration automatically.
+Download the ZIP for your OS and CPU from [GitHub Releases](https://github.com/zhuxian89/local-ai-agent/releases) (do not extract it):
 
-The minimum supported version is IntelliJ IDEA 2024.1, with no upper version limit. IDEA must use a bundled runtime that includes JCEF. The macOS package requires macOS 12 or later. Projects may continue using JDK 8; users do not need to install JDK, Go, Gradle, or Node.js for the plugin.
+1. In IDEA, open **Settings → Plugins → gear icon → Install Plugin from Disk**, choose the ZIP, and restart IDEA.
+2. Open a project and open the **AI Agent** tool window on the right. Installed CLIs are detected automatically.
 
-### Usage
+Requires **IntelliJ IDEA 2024.1 or later** (no upper limit) with a JCEF-enabled bundled runtime (macOS 12+ on macOS). Projects can keep using JDK 8; no extra JDK, Go, Gradle, or Node.js installation is needed.
 
-#### Start a conversation and choose execution settings
+#### 2. Install the Standalone Backend (Optional, Recommended for Always-On Remote Access)
 
-1. Choose New Conversation in the tool-window toolbar, then select an Agent in the composer.
-2. Choose a model, reasoning effort, Fast mode, and permission level as needed. New conversations follow CLI defaults for the model, reasoning effort, and Fast mode; permissions follow the selection displayed in the composer.
-3. Enter a task and press `Enter` to send, or `Shift+Enter` for a new line. Confirming an IME composition does not send the message.
+Open **Remote access** in the IDEA plugin toolbar, select Standalone service, and click **Install and continue**—or install/upgrade directly from your terminal using the fixed online entry (always fetches the latest stable release):
 
-Enter `/plan` to enable native Plan Mode; close it using the Plan indicator in the composer. Approvals, choices, multi-question forms, and follow-up questions appear in the conversation, where you can select options, add text, and submit answers. Available models and interactions depend on the selected Agent.
+macOS / Linux:
 
-The composer's mode button also offers **Command mode** to run commands in a selected local shell and retain their output as command sessions. **Plugin mode** lets an Agent generate project file-view plugins for the remote browser's file viewer.
+```sh
+curl -fsSL https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts/install.sh | sh
+```
 
-#### Add code, files, and attachments
+Windows (PowerShell):
 
-- **Editor contents:** use “Send to AI Agent” or `Ctrl+Alt+A` to add the full selection to the draft. With no selection, it adds the current file contents, including unsaved changes.
-- **File paths:** choose “Add current file”, or “Add to AI Agent conversation” from the project tree or editor tab, to add the absolute path for the Agent to read from disk.
-- **Console errors:** select Run/Debug output and choose “Analyze in Current Agent Session” or “Analyze in New Agent Session”. The selection enters a draft without sending or interrupting execution. Long selections retain the beginning and end with an omission marker; common credentials are redacted. Review the selection before sending.
-- **Images and attachments:** choose one or more files using the attachment button, or paste clipboard images or files. Preview images and remove attachments before sending; uploads show progress and can be canceled.
-- **File completion:** type `@` to search project files and insert a reference.
-- **Skills and commands:** type `/` to search skills and slash commands available for the current Agent. Codex also provides `/status` and `/login` entries.
-- **Saved prompts:** type `#` to find, insert, or manage saved prompts. User messages in a conversation can also be saved as prompts.
+```powershell
+irm https://raw.githubusercontent.com/zhuxian89/local-ai-agent/main/scripts/install.ps1 | iex
+```
 
-#### Manage and resume conversations
+See [docs/standalone.md](docs/standalone.md) for offline installers, auto-start setup, upgrades, and switching between embedded and standalone modes.
 
-- **Session tabs:** conversations opened from History or started with a first message appear in tabs with running indicators. Closing a tab retains history and background work; reopen it from History. The tab set lasts for the current tool-window lifetime.
-- **History:** search, pin, rename, delete, and resume project conversations with their native threads, reply metadata, and saved context snapshots.
-- **External sessions:** use History's import entry to find this project's CLI sessions by Agent. Select multiple sessions, hide imported records, and synchronize later changes.
-- **Conversation forks:** use “Fork from this message” below an Agent reply to start a new conversation from that point.
-- **Message navigation:** the message-count button above the composer opens user-message summaries and jumps to the selected message.
-- **Drafts:** switching conversations or opening History and Settings retains each conversation's text and attachment draft during the tool-window lifetime.
-- **Message queue:** submit follow-up messages while the Agent runs. Queued messages appear above the composer and can be edited, removed, or sent immediately. Use Stop or `Esc` to cancel the current turn.
+---
 
-#### Inspect execution and code changes
+### Daily Usage
 
-- A two-line activity area shows the current tool, command, file, or plan step, with separate turn-duration and last-update timers. Activity emoji follow the current operation and respect the system's reduced-motion setting.
-- Expand tool activity to inspect inputs, outputs, and outcomes. Conversations also display plans, todos, compaction events, and subagent activity reported by the Agent.
-- Replies show the actual Agent, model, duration, and available CLI context information; saved metadata remains available in History.
-- Per-turn changes summarize added, modified, deleted, and renamed files and line counts. Expand patches, switch to side-by-side view, or open IDEA's diff window for files with saved before/after snapshots.
-- Open related files in IDEA or compare their current Git changes. Project file links in replies support line navigation.
-- Replies render Markdown, highlighted code with copy controls, tables, math, and Mermaid diagrams.
-- Network and connection failures show status feedback with reconnect or retry actions.
+#### Conversations & Execution Modes
 
-#### Manage Agents and models
+1. Start a new conversation and choose your Agent, model, reasoning effort, Fast mode, and permission level.
+2. Press `Enter` to send and `Shift+Enter` for a newline (IME composition confirmation does not send).
+3. Type `/plan` for native Plan Mode; switch to **Command mode** to run local shell commands as saved command sessions, or **Plugin mode** to let an Agent generate remote file-view plugins.
+4. Open **Multi-Agent Mode** from the top bar to start Quick Mode or a Group Meeting.
 
-Settings show local Agent detection status and versions, with installation, detection retry, update checks, and available update actions. The Agent/model picker can restart an Agent or refresh its model list without restarting IDEA.
+#### Context, Attachments & Shortcuts
 
-Choose **Test connection** on an Agent card to load models, select a model and test message, and inspect the response, elapsed time, and success or failure status. Tests can be stopped or retried and use a separate temporary session outside project chat history.
+- **Editor & Console**: Right-click or `Ctrl+Alt+A` for code; right-click Run/Debug console selections to analyze errors.
+- **Attachments**: Pick files or paste clipboard images/files with preview and cancelable uploads.
+- **Shortcuts**: `@` for project files, `/` for skills and slash commands (`/status` and `/login` for Codex), `#` for saved prompts.
 
-Follow IDEA's appearance or select a light or dark theme manually. The interface supports English and Simplified Chinese.
+#### Session Management & Inspection
 
-#### Voice input
+- **Tabs, History & Forks**: Manage active tasks in tabs with running indicators; search, pin, rename, delete, batch-import external CLI sessions, or fork from any reply.
+- **Drafts & Queues**: Text and attachment drafts persist while switching views; queue follow-up messages while the Agent runs, or cancel with `Esc`.
+- **Execution Visibility & Agent Management**: Live two-line activity bar, full Markdown/code/table/math/Mermaid rendering, per-turn diffs, plus in-place CLI updates, model refresh, and isolated **Test connection** checks.
 
-Click the microphone to record. The popover shows the provider, waveform, and duration. Stop recording to insert recognized text at the original draft cursor without sending. `Esc`, Cancel, switching conversations, or leaving the chat page cancels the recording.
+#### Voice Input
 
-Open **Settings → Voice input → Configure and test**, the recording popover's gear, or the tool-window menu. Record a test using the current form; results stay in the dialog, and settings take effect when saved.
+Click the microphone icon to record and insert transcribed text at your cursor (`Esc` or leaving cancels). Configure providers under **Settings → Voice input → Configure and test**; credentials stay in IDEA Password Safe and audio is kept in memory until sent directly to your chosen provider:
 
 | Provider | Configuration | Recording limit |
 | --- | --- | --- |
@@ -348,18 +385,16 @@ Open **Settings → Voice input → Configure and test**, the recording popover'
 | SiliconFlow | API Key; endpoint and `FunAudioLLM/SenseVoiceSmall` model filled automatically | 120 seconds |
 | Custom service | A compatible `/audio/transcriptions` endpoint, model, and API Key | 120 seconds |
 
-IDEA needs OS microphone permission. Each provider's credentials are stored separately in the IDE Password Safe. Audio stays in memory until recording stops, then goes directly to the selected provider. Account setup, key creation, billing, and rate-limit links are available in the configuration dialog.
+---
 
-### Support matrix
+### Support Matrix
 
-- Codex CLI and Claude Code receive the deepest native integration.
-- Configured ACP Agents are supported according to the capabilities exposed by each Agent.
-- The minimum platform build is `241`; no `until-build` is set, so IntelliJ IDEA 2024.1 and later can install the plugin.
-- IntelliJ IDEA Community and Ultimate 2024.1, 2024.2, and 2024.3 pass JetBrains Plugin Verifier. These are regression targets, not an installation ceiling.
-- Supported platforms are Windows x64/ARM64 and macOS Apple Silicon/Intel.
-- GitHub Releases provide smaller platform-specific packages. Marketplace uses one universal ZIP containing all four runtimes, and the plugin selects the matching operating system and CPU automatically.
+- Deepest native integration for **Codex CLI** and **Claude Code**, plus configured **ACP Agents** according to exposed capabilities.
+- Minimum platform build `241` with no `until-build` ceiling (IntelliJ IDEA 2024.1+); Community and Ultimate 2024.1, 2024.2, and 2024.3 pass JetBrains Plugin Verifier.
+- Plugin supports Windows x64/ARM64 and macOS Apple Silicon/Intel; standalone backend additionally supports Linux x64/ARM64.
+- GitHub Releases provide per-platform ZIPs; Marketplace uses one universal ZIP containing all four runtimes.
 
-### Development and verification
+### Development and Verification
 
 Building requires JDK 21, Go 1.25+, Node.js 20+, and pnpm 12.4.1. The plugin targets the IDEA 2024.1 SDK and emits Java 17 bytecode.
 
