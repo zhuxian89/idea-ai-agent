@@ -32,6 +32,25 @@ class StandaloneReleaseTest {
         assertThrows(IllegalStateException::class.java) { selectStandaloneRelease(json, "linux-arm64") }
     }
 
+    @Test fun followsRenamedRepositoryRedirectToCurrentReleases() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val payload = Gson().toJson(listOf(release("0.1.26-standalone.60"))).toByteArray()
+        server.createContext("/new/releases") { exchange ->
+            exchange.sendResponseHeaders(200, payload.size.toLong())
+            exchange.responseBody.use { it.write(payload) }
+        }
+        server.createContext("/old/releases") { exchange ->
+            exchange.responseHeaders.add("Location", "http://127.0.0.1:${server.address.port}/new/releases")
+            exchange.sendResponseHeaders(301, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            val endpoint = URI("http://127.0.0.1:${server.address.port}/old/releases")
+            assertEquals("0.1.26-standalone.60", latestStandaloneVersion(endpoint, "windows-amd64"))
+        } finally { server.stop(0) }
+    }
+
     @Test fun eachCheckDiscoversNewReleasesAndReportsHttpAndPayloadErrors() {
         val body = AtomicReference(Gson().toJson(listOf(release("0.1.26-standalone.51"))))
         val status = AtomicInteger(200)

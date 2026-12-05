@@ -46,7 +46,8 @@ internal fun latestStandaloneVersion(
 ): String {
     val request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(20))
         .header("Accept", "application/vnd.github+json").header("User-Agent", "Local-AI-Agent-IDEA").GET().build()
-    val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
+    // Repository renames answer with a 301; follow it so installed plugins keep finding releases.
+    val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build()
     val response = client.send(request, HttpResponse.BodyHandlers.ofString())
     check(response.statusCode() == 200) { "GitHub Releases returned HTTP ${response.statusCode()}" }
     return selectStandaloneRelease(response.body(), platform)
