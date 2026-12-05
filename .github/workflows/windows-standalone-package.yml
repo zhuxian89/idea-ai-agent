@@ -28,6 +28,10 @@ jobs:
       VERSION: ${{ inputs.standalone_version || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: standalone-v0.1.75
+          path: legacy
       - name: Download the exact candidate package
         shell: powershell
         env:
@@ -69,6 +73,10 @@ jobs:
       CANDIDATE_RELEASE: ${{ inputs.candidate_release }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: standalone-v0.1.75
+          path: legacy
       - uses: actions/setup-go@v5
         with:
           go-version-file: runtime/go.mod
@@ -81,5 +89,5 @@ jobs:
           archive=local-ai-agent-$VERSION-linux-amd64.tar.gz
           gh release download "$release" --dir "$RUNNER_TEMP" --pattern "$archive" --pattern "$archive.sha256"
           (cd "$RUNNER_TEMP" && sha256sum -c "$archive.sha256")
-          (cd runtime && go build -trimpath -ldflags="-X main.version=$VERSION-standalone.1" -o "$RUNNER_TEMP/old-agent" ./server/cmd/mindfs-server)
+          (cd legacy/runtime && go build -trimpath -ldflags="-X main.version=0.1.75" -o "$RUNNER_TEMP/old-agent" ./server/cmd/mindfs-server)
           sudo python3 scripts/standalone/verify-linux-self-update.py "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/old-agent" "$VERSION"

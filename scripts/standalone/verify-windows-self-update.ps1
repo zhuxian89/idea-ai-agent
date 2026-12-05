@@ -19,8 +19,8 @@ try {
     Copy-Item -LiteralPath "$PSScriptRoot/../install.ps1" -Destination $Root
     Expand-Archive -LiteralPath $Zip -DestinationPath (Join-Path $Work 'package')
     $Bundle = Join-Path $Work ("package/" + [IO.Path]::GetFileNameWithoutExtension($Name))
-    $OldVersion = "$Version-standalone.1"
-    Push-Location "$PSScriptRoot/../../runtime"
+    $OldVersion = "0.1.75"
+    Push-Location "$PSScriptRoot/../../legacy/runtime"
     try {
         & go build -trimpath "-ldflags=-X main.version=$OldVersion" -o (Join-Path $Bundle 'local-ai-agent.exe') ./server/cmd/mindfs-server
         if ($LASTEXITCODE -ne 0) { throw 'Could not build the old-version updater fixture.' }
@@ -29,8 +29,6 @@ try {
     $Listener.Start()
     $Port = $Listener.LocalEndpoint.Port
     $Listener.Stop()
-    $env:LOCAL_AI_AGENT_INSTALL_SCRIPT_BASE_URL = "http://127.0.0.1:$Port"
-    $env:LOCAL_AI_AGENT_DOWNLOAD_BASE_URL = $env:LOCAL_AI_AGENT_INSTALL_SCRIPT_BASE_URL
     $Server = Start-Process python -ArgumentList @('-m','http.server',"$Port",'--bind','127.0.0.1') -WorkingDirectory $Root -PassThru
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Bundle 'install.ps1') -Prefix $Target
     if ($LASTEXITCODE -ne 0) { throw 'Failed to install old-version updater fixture.' }

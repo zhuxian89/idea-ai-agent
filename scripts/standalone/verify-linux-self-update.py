@@ -53,8 +53,7 @@ with tempfile.TemporaryDirectory(prefix="standalone-systemd-test-") as tmp:
         thread.start()
         base = f"http://127.0.0.1:{server.server_port}"
         env = dict(os.environ, HOME=tmp, IDE_AGENT_REMOTE_HOST_DIR=str(discovery),
-                   MINDFS_RELAY_BASE_URL="http://127.0.0.1:1",
-                   LOCAL_AI_AGENT_INSTALL_SCRIPT_BASE_URL=base, LOCAL_AI_AGENT_DOWNLOAD_BASE_URL=base)
+                   MINDFS_RELAY_BASE_URL="http://127.0.0.1:1")
         for key in ("IDE_AGENT_DATA_DIR", "IDE_AGENT_TOKEN", "MINDFS_STATIC_DIR", "XDG_CONFIG_HOME"):
             env.pop(key, None)
         try:
